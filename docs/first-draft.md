@@ -1,5 +1,9 @@
 # Chat with your documents: first draft
 
+> This is the plan from before the build, kept as it was decided. The README says
+> what was built. Left out in the end: the overview of each document, suggested
+> questions, choosing documents as the scope of a chat, and daily limits.
+
 Dec 28, 2026 · Pramod
 
 The product is a private document library you can question. Every answer is checked against the current version of your documents before you see it, and links to the page it came from. When the documents do not support an answer, the app says so and shows the closest passages it found.

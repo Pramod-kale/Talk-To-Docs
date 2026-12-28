@@ -155,6 +155,10 @@ the page or restarting the app loses nothing.
   needs its own design.
 - **Choosing which documents a question is about.** Search supports it, the screen
   does not yet. Naming the document in the question works.
+- **An overview of each document and suggested questions.** More text written by a
+  model that would need the same checking as an answer.
+- **Daily limits.** They protect a bill, and there is none here. The limits on
+  file size, pages, documents and waiting questions protect the computer.
 - **Calculations** such as totals. The models are told not to calculate, because
   the result would have no source to show.
 - **Spreadsheets, slides, and email verification or password reset.**

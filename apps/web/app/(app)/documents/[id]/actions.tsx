@@ -1,0 +1,63 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { FormError } from "@/components/field";
+import { errorFrom } from "@/lib/documents";
+
+export function DocumentActions({ id, name, canRetry }: { id: string; name: string; canRetry: boolean }) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function request(method: string, path: string, done: () => void) {
+    setBusy(true);
+    setError("");
+    const res = await fetch(`/api/documents/${id}${path}`, { method }).catch(() => undefined);
+    setBusy(false);
+    if (res?.ok) done();
+    else setError(await errorFrom(res, "That did not work. Please try again."));
+  }
+
+  const remove = () =>
+    request("DELETE", "", () => {
+      router.replace("/library");
+      router.refresh();
+    });
+
+  return (
+    <div className="space-y-3">
+      {confirming ? (
+        <section aria-label="Confirm deleting" className="rounded-lg border border-line bg-card p-4">
+          <p className="mb-3 break-words">
+            Delete “{name}”? The file and everything taken from it are removed. It can&apos;t be undone.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={remove} className="button-danger" disabled={busy}>
+              {busy ? "Deleting…" : "Delete document"}
+            </button>
+            <button onClick={() => setConfirming(false)} className="button-plain" disabled={busy} autoFocus>
+              Cancel
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div className="flex flex-wrap gap-3">
+          <a href={`/api/documents/${id}/file`} target="_blank" rel="noreferrer" className="button-plain">
+            Open original
+          </a>
+          {canRetry && (
+            <button onClick={() => request("POST", "/retry", () => router.refresh())} className="button-plain" disabled={busy}>
+              {busy ? "Starting…" : "Try again"}
+            </button>
+          )}
+          <button onClick={() => setConfirming(true)} className="button-plain">
+            Delete
+          </button>
+        </div>
+      )}
+      <FormError message={error} />
+    </div>
+  );
+}

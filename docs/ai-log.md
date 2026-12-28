@@ -19,3 +19,31 @@ browser, and reading the counters in the database. They were all stored under
 **The fix.** Attempts are now counted per account in `sign-in-limit.ts`, and the
 limits per address are loose. The new test guesses from many addresses at once
 and checks that other people can still sign in.
+
+## 2026-12-28: uploads over 10 MB hung without an error
+
+**What the AI wrote.** Claude set the upload limit to 25 MB in the API and wrote
+a test for it. The test passed.
+
+**What was wrong.** The test sent files straight to the API. In the running app
+they go through Next.js first, which cuts a request off at 10 MB. The API then
+waited for the rest of the file, so the page said "Uploading" and never stopped.
+
+**How it was caught.** By uploading a 20 MB file in a browser against the app
+running in Docker.
+
+**The fix.** `next.config.ts` raises the limit to 26 MB, and says why.
+
+## 2026-12-28: a table where the year became a value
+
+**What the AI wrote.** Claude's code decided that a table's first row was data,
+not a header, if it had enough numbers in it.
+
+**What was wrong.** "Region | 2025" is a header. The code took it for data, so
+"North, 1,377" was stored without saying what 1,377 was or for which year. A
+model reading that later would have had to guess.
+
+**How it was caught.** By a test written before looking at the output, which
+expected "Region: North; 2025: 1,377".
+
+**The fix.** Years no longer count as numbers when looking for the header.

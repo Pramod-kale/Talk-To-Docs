@@ -1,0 +1,162 @@
+import type { Block } from "./blocks.js";
+
+/** The smallest unit an answer can cite. */
+export type Piece =
+  | { page: number; text: string }
+  | { page: number; header: string[]; rows: string[][] };
+
+export interface Passage {
+  position: number;
+  section: string | null;
+  firstPage: number;
+  lastPage: number;
+  pieces: Piece[];
+  text: string;
+}
+
+export interface PageBlocks {
+  number: number;
+  blocks: Block[];
+}
+
+const TARGET = 1500;
+/** A new heading starts a new passage once the current one has this much. */
+const ENOUGH = 400;
+
+/** Cuts what was read into passages of a size that search and the models handle well. */
+export function buildPassages(pages: PageBlocks[]): Passage[] {
+  const passages: Passage[] = [];
+  let section: string | null = null;
+  let current: { section: string | null; pieces: Piece[]; length: number } = { section, pieces: [], length: 0 };
+
+  const finish = () => {
+    if (current.pieces.length) {
+      passages.push({
+        position: passages.length + 1,
+        section: current.section,
+        firstPage: current.pieces[0]!.page,
+        lastPage: current.pieces.at(-1)!.page,
+        pieces: current.pieces,
+        text: current.pieces.map(pieceText).join("\n"),
+      });
+    }
+    current = { section, pieces: [], length: 0 };
+  };
+  const add = (piece: Piece) => {
+    const length = pieceText(piece).length;
+    if (current.length && current.length + length > TARGET) finish();
+    current.pieces.push(piece);
+    current.length += length;
+  };
+
+  let openTable: { header: string[]; columns: number; page: number } | undefined;
+  for (const page of withoutRunningHeaders(pages)) {
+    page.blocks.forEach((block, i) => {
+      if (block.type === "table") {
+        const columns = block.rows[0]!.length;
+        const continues = i === 0 && openTable?.columns === columns && openTable.page === page.number - 1;
+        const { title, header, rows } = splitHeader(block.rows, continues ? openTable!.header : undefined);
+        if (title) add({ page: page.number, text: title });
+        for (const part of splitRows(header, rows)) add({ page: page.number, header, rows: part });
+        openTable = { header, columns, page: page.number };
+        return;
+      }
+      if (block.type === "heading") {
+        section = block.text;
+        if (current.length >= ENOUGH) finish();
+        else if (current.pieces.length === 0) current.section = section;
+      }
+      for (const text of splitText(block.text)) add({ page: page.number, text });
+    });
+  }
+  finish();
+  return passages;
+}
+
+/** Text of a piece for search and for the models. Every cell carries its column name. */
+export function pieceText(piece: Piece): string {
+  if ("text" in piece) return piece.text;
+  return piece.rows
+    .map((row) =>
+      row
+        .map((cell, c) => (cell && piece.header[c] ? `${piece.header[c]}: ${cell}` : cell))
+        .filter(Boolean)
+        .join("; "),
+    )
+    .join("\n");
+}
+
+/** Years head columns far more often than they fill them: "2024", "FY 2024", "2023-24". */
+const isYear = (cell: string) => /^(?:FY\s?)?(?:19|20)\d\d(?:\s?[-–/]\s?\d{2,4})?$/i.test(cell);
+const isNumeric = (cell: string) => /\d/.test(cell) && !/[a-z]{3}/i.test(cell) && !isYear(cell);
+
+const MAX_HEADER_ROWS = 6;
+
+/** Finds the title and header rows, and joins the headers into one name for each column. */
+export function splitHeader(rows: string[][], previous?: string[]) {
+  const filled = (row: string[]) => row.filter(Boolean);
+  const firstData = rows.findIndex((row) => filled(row).filter(isNumeric).length * 3 >= filled(row).length);
+  // A table that carries on from the page before, without repeating its header.
+  if (previous && firstData <= 0) return { header: previous, rows };
+  const noHeader = { header: rows[0]!.map(() => ""), rows };
+  if (firstData === 0 || rows.length === 1) return noHeader;
+
+  // A first row with a single filled cell is a title across the whole table.
+  const hasTitle = rows[0]!.length > 1 && filled(rows[0]!).length === 1 && firstData !== 1 && rows.length > 2;
+  const from = hasTitle ? 1 : 0;
+  const until = firstData === -1 ? from + 1 : Math.min(firstData, from + MAX_HEADER_ROWS);
+  const header = rows[0]!.map((_, c) =>
+    [...new Set(rows.slice(from, until).map((row) => row[c]!))].filter(Boolean).join(" "),
+  );
+  return { title: hasTitle ? filled(rows[0]!)[0] : undefined, header, rows: rows.slice(until) };
+}
+
+function splitRows(header: string[], rows: string[][]) {
+  const parts: string[][][] = [];
+  let length = 0;
+  for (const row of rows) {
+    const size = pieceText({ page: 0, header, rows: [row] }).length;
+    if (parts.length === 0 || length + size > TARGET) {
+      parts.push([]);
+      length = 0;
+    }
+    parts.at(-1)!.push(row);
+    length += size;
+  }
+  return parts;
+}
+
+/** Cuts a very long paragraph at the ends of sentences. */
+function splitText(text: string) {
+  if (text.length <= TARGET) return [text];
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > TARGET) {
+    const slice = rest.slice(0, TARGET);
+    const sentence = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("? "), slice.lastIndexOf("! ")) + 1;
+    const cut = sentence > TARGET / 3 ? sentence : slice.lastIndexOf(" ") > 0 ? slice.lastIndexOf(" ") : TARGET;
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  return rest ? [...parts, rest] : parts;
+}
+
+/** Drops lines such as "Page 4 of 80" that repeat at the top or bottom of most pages. */
+export function withoutRunningHeaders<T extends PageBlocks>(pages: T[]): T[] {
+  if (pages.length < 4) return pages;
+  const key = (block: Block) =>
+    block.type !== "table" && block.text.length < 200 ? block.text.replace(/\d+/g, "#").toLowerCase() : undefined;
+  const isEdge = (blocks: Block[], i: number) => i < 2 || i >= blocks.length - 2;
+
+  const counts = new Map<string, number>();
+  for (const { blocks } of pages) {
+    const keys = new Set(blocks.filter((_, i) => isEdge(blocks, i)).map(key));
+    for (const k of keys) if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  // Left and right pages often have different headers, so half the pages is too strict.
+  const limit = Math.max(3, pages.length * 0.4);
+  return pages.map((page) => ({
+    ...page,
+    blocks: page.blocks.filter((block, i) => !(isEdge(page.blocks, i) && (counts.get(key(block) ?? "") ?? 0) >= limit)),
+  }));
+}

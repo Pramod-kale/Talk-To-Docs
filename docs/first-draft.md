@@ -13,7 +13,7 @@ The brief fixes the stack: TypeScript throughout, Next.js and Tailwind CSS in fr
 | A wrong answer is worse than no answer, and I need to see where it came from | Has a second model review each answer before it is shown, cites every statement, and says “not found” when the two don’t agree |
 | Nobody else should ever see my documents, or anything taken from them | Enforces ownership inside the database as well as in the code |
 | I can’t have answers coming from the old version | Searches only the current version, from the moment you confirm a replacement |
-| My files are long PDFs full of tables | Reads pages with tables as images as well as text, and keeps tables as tables |
+| My files are long PDFs full of tables | Rebuilds tables from the PDF's own text and lines, and keeps every number with its column name |
 | Half my documents were written by other people, and I don’t always know what’s in them | Gives each document an overview, and treats document text as evidence, never as instructions |
 | When I delete something, I expect it to be gone | Removes the file, its text, its search data and the answers that quoted it |
 
@@ -171,8 +171,8 @@ The system is three TypeScript processes and one Postgres database. Files are st
 | --- | --- | --- |
 | Accounts | [Better Auth](https://better-auth.com/docs/integrations/express), sessions in Postgres | Password and session handling is not something to write by hand |
 | Database access | Drizzle, with row-level security on every user table | A forgotten filter in the code returns nothing instead of someone else’s data |
-| Background jobs | pg-boss | A queue inside Postgres, so there is no extra service to run |
-| PDF reading | The PDF’s own text and layout first; a vision model for pages with tables or scans | Most pages need no model, which matters most when the model runs on a laptop |
+| Background jobs | The versions table in Postgres | No extra service, and deleting a document also cancels its work |
+| PDF reading | Text and tables read in code from the PDF itself; a vision model for scans only | Numbers are copied, never misread, and most pages need no model |
 | DOCX reading | mammoth | Keeps headings and tables. Citations use headings, as DOCX has no fixed pages |
 | Search | pgvector and Postgres full-text search | Meaning finds paraphrases; keywords find names, codes and clause numbers |
 | AI models | Local models only, through Ollama; model names are settings | Costs nothing, and no document leaves the computer |
@@ -183,12 +183,12 @@ Every model runs on the computer that runs the app, so there is no usage cost an
 
 | Job | Model | Download |
 | --- | --- | --- |
-| Write answers, read tables and scans | Qwen 3.5 9B | 7.6 GB |
+| Write answers, read scans | Qwen 3.5 9B | 7.6 GB |
 | Review answers | Llama 3.1 8B | 4.9 GB |
 | Search vectors | bge-m3 | about 1 GB |
 | Rank passages | bge-reranker-v2-m3, inside the API process | to be measured |
 
-**Why these two.** Qwen 3.5 9B [reads both text and images](https://locul.ai/blog/best-local-llm), which tables and scans need. The reviewer only reads text, so Llama fits there. Using models from two different makers matters: two copies of one model tend to make the same mistake and agree on it. Both names are settings, and the test questions decide whether they stay.
+**Why these two.** Qwen 3.5 9B [reads both text and images](https://locul.ai/blog/best-local-llm), which scans need. The reviewer only reads text, so Llama fits there. Using models from two different makers matters: two copies of one model tend to make the same mistake and agree on it. Both names are settings, and the test questions decide whether they stay.
 
 **Memory.** The two models need about 12.5 GB before their working memory. With 24 GB or more, both should stay loaded. With 16 GB, Ollama [unloads one to load the other](https://docs.ollama.com/faq), which works but adds a wait at each switch. With 8 GB, smaller models are needed, such as Qwen 3.5 4B (4 GB). The start command will read the computer’s memory and suggest a pair.
 
@@ -203,10 +203,10 @@ Every model runs on the computer that runs the app, so there is no usage cost an
 ## Reading a document
 
 1. Check type, size, page count and password, then store the file and queue the job.
-2. Read the text and its position on each PDF page. Pages of plain paragraphs are finished at this point.
-3. Send pages with tables, and scanned pages, to the vision model as images. It returns structured text, with tables as tables.
-4. Compare every number in the result with the PDF’s own text. Retry a page that doesn’t match, then flag it if it still doesn’t. Scanned pages have no text to compare, so they are marked “read from image”.
-5. Split by heading and paragraph. A table stays whole; one that is too long is split by rows, with its header repeated in each part.
+2. Open the file in a separate process that holds no passwords, with limits on time and memory.
+3. Read each PDF page in code. Tables are rebuilt from drawn lines and the position of the text, so every number is copied from the file.
+4. Send only scanned pages to the vision model as pictures. They are marked as read from a picture, because nothing in the file can confirm them.
+5. Split by heading and paragraph. A long table is split by rows, and each row keeps its column names.
 6. Store each passage with its document title, section and page, then create its search vector.
 7. Write the overview, and flag text that appears to be addressed to an AI tool.
 8. Mark the version ready in one transaction, if it still exists and is still the current one.

@@ -8,9 +8,17 @@ const schema = z.object({
   PORT: z.coerce.number().int().default(4000),
 });
 
-export type Config = z.infer<typeof schema>;
+const workerSchema = z.object({
+  DATABASE_URL: z.string().min(1),
+  /** Where Ollama runs, and the model that reads scanned pages. */
+  OLLAMA_URL: z.url().default("http://localhost:11434"),
+  READER_MODEL: z.string().min(1).default("qwen3.5:9b"),
+});
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+export type Config = z.infer<typeof schema>;
+export type WorkerConfig = z.infer<typeof workerSchema>;
+
+function load<T>(schema: z.ZodType<T>, env: NodeJS.ProcessEnv): T {
   const result = schema.safeParse(env);
   if (!result.success) {
     // Names only: the values are secrets.
@@ -19,3 +27,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   return result.data;
 }
+
+export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => load(schema, env);
+export const loadWorkerConfig = (env: NodeJS.ProcessEnv = process.env): WorkerConfig => load(workerSchema, env);

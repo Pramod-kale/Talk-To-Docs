@@ -41,6 +41,23 @@ services:
       timeout: 3s
       retries: 20
 
+  # Reads uploaded files in the background.
+  worker:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    command: ["node", "dist/worker/main.js"]
+    environment:
+      DATABASE_URL: postgres://app_user:${APP_USER_PASSWORD}@db:5432/app
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      READER_MODEL: ${READER_MODEL:-qwen3.5:9b}
+    # Ollama runs on the computer itself, because Docker on a Mac can't use the GPU.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    # A file made to use up memory stops the worker, not the computer.
+    mem_limit: 2g
+    init: true
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   web:
     build:
       context: .

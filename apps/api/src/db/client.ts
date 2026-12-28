@@ -17,8 +17,8 @@ export type UserTransaction = Parameters<Parameters<Database["transaction"]>[0]>
 export const createAuthDatabase = connect;
 
 /**
- * Access to user data. The connection itself is never exposed: the only way in
- * is asUser, which tells Postgres whose rows this transaction may touch.
+ * Access to user data. The connection itself is never exposed: the only way to
+ * the data is asUser, which tells Postgres whose rows this transaction may touch.
  */
 export function createUserDatabase(url: string) {
   const db = connect(url);
@@ -31,6 +31,14 @@ export function createUserDatabase(url: string) {
         await tx.execute(sql`select set_config('app.user_id', ${userId}, true)`);
         return work(tx);
       });
+    },
+    /** For the worker: takes the next file to read and says whose it is. */
+    async claimNextVersion(leaseSeconds: number) {
+      const { rows } = await db.execute<{ id: string; user_id: string; attempt: number }>(
+        sql`select * from claim_next_version(${leaseSeconds})`,
+      );
+      const [row] = rows;
+      return row && { id: row.id, userId: row.user_id, attempt: row.attempt };
     },
     async ping() {
       await db.execute(sql`select 1`);

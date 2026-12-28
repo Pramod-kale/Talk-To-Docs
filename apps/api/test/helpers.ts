@@ -38,12 +38,19 @@ export async function signUp(app: ReturnType<typeof createApp>, name: string) {
   return { agent, email, id: res.body.user.id as string };
 }
 
+export const someFile = () => ({
+  fileName: "file.pdf",
+  kind: "pdf" as const,
+  size: 1,
+  sha256: crypto.randomUUID(),
+});
+
 export function addDocument(db: UserDatabase, userId: string, name: string) {
   return db.asUser(userId, async (tx) => {
     const [doc] = await tx.insert(documents).values({ userId, name }).returning();
     await tx
       .insert(documentVersions)
-      .values({ documentId: doc!.id, userId, number: 1, fileName: `${name}.pdf` });
+      .values({ documentId: doc!.id, userId, number: 1, ...someFile() });
     return doc!;
   });
 }

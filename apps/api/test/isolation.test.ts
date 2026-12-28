@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
 import { documents, documentVersions } from "../src/db/schema.js";
-import { addDocument, signUp, startApp } from "./helpers.js";
+import { addDocument, signUp, someFile, startApp } from "./helpers.js";
 
 const { app, db, close } = startApp();
 const urls = inject("urls");
@@ -69,7 +69,7 @@ describe("in the database, with no owner filter in the query", () => {
         userId: ben.id,
         number: 2,
         isCurrent: false,
-        fileName: "planted.pdf",
+        ...someFile(),
       }),
     );
     await expect(attempt).rejects.toMatchObject({ cause: { code: "23503" } });

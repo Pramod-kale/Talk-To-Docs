@@ -1,20 +1,26 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
+  customType,
   foreignKey,
   index,
   integer,
+  jsonb,
   pgPolicy,
   pgSchema,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Block } from "../reading/blocks.js";
+import type { Piece } from "../reading/passages.js";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -123,6 +129,9 @@ export const documents = pgTable(
   ],
 );
 
+export const fileKinds = ["pdf", "docx", "text"] as const;
+export type FileKind = (typeof fileKinds)[number];
+
 export const versionStatus = ["queued", "reading", "ready", "failed"] as const;
 
 export const documentVersions = pgTable(
@@ -136,8 +145,18 @@ export const documentVersions = pgTable(
     // on the old version in the same transaction that adds the new one.
     isCurrent: boolean("is_current").notNull().default(true),
     fileName: text("file_name").notNull(),
+    kind: text("kind", { enum: fileKinds }).notNull(),
+    size: integer("size").notNull(),
+    sha256: text("sha256").notNull(),
     status: text("status", { enum: versionStatus }).notNull().default("queued"),
     pageCount: integer("page_count"),
+    pagesRead: integer("pages_read").notNull().default(0),
+    /** Why reading failed. Shown to the user, so written for them. */
+    error: text("error"),
+    // The worker takes a version by setting a lease. If the worker stops, the
+    // lease runs out and the version can be taken again.
+    attempts: integer("attempts").notNull().default(0),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -147,10 +166,75 @@ export const documentVersions = pgTable(
       columns: [t.documentId, t.userId],
       foreignColumns: [documents.id, documents.userId],
     }).onDelete("cascade"),
+    unique("document_versions_id_user_id_key").on(t.id, t.userId),
     unique("document_versions_number_key").on(t.documentId, t.number),
     uniqueIndex("document_versions_one_current_idx").on(t.documentId).where(sql`is_current`),
+    uniqueIndex("document_versions_same_file_idx").on(t.userId, t.sha256).where(sql`is_current`),
     index("document_versions_user_id_idx").on(t.userId),
+    index("document_versions_waiting_idx").on(t.createdAt).where(sql`status in ('queued', 'reading')`),
     check("document_versions_status_check", sql`status in ('queued', 'reading', 'ready', 'failed')`),
+    check("document_versions_kind_check", sql`kind in ('pdf', 'docx', 'text')`),
+    ownerOnly(),
+  ],
+);
+
+const bytes = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/** Ties a row to a version of the same user, and removes it with that version. */
+const belongsToVersion = (name: string, t: { versionId: AnyPgColumn; userId: AnyPgColumn }) =>
+  foreignKey({
+    name,
+    columns: [t.versionId, t.userId],
+    foreignColumns: [documentVersions.id, documentVersions.userId],
+  }).onDelete("cascade");
+
+/** The uploaded file. Kept apart so that listing documents never loads it. */
+export const versionFiles = pgTable(
+  "version_files",
+  {
+    versionId: uuid("version_id").primaryKey(),
+    userId: ownerId(),
+    data: bytes("data").notNull(),
+  },
+  (t) => [belongsToVersion("version_files_version_fk", t), ownerOnly()],
+);
+
+/** What the app read on each page. Word and text files are cut into parts instead. */
+export const pages = pgTable(
+  "pages",
+  {
+    versionId: uuid("version_id").notNull(),
+    userId: ownerId(),
+    number: integer("number").notNull(),
+    source: text("source", { enum: ["text", "image"] }).notNull(),
+    blocks: jsonb("blocks").$type<Block[]>().notNull(),
+    warning: text("warning"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.number] }),
+    belongsToVersion("pages_version_fk", t),
+    ownerOnly(),
+  ],
+);
+
+/** The pieces of a version that search looks through. */
+export const passages = pgTable(
+  "passages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    versionId: uuid("version_id").notNull(),
+    userId: ownerId(),
+    position: integer("position").notNull(),
+    section: text("section"),
+    firstPage: integer("first_page").notNull(),
+    lastPage: integer("last_page").notNull(),
+    pieces: jsonb("pieces").$type<Piece[]>().notNull(),
+    text: text("text").notNull(),
+  },
+  (t) => [
+    unique("passages_position_key").on(t.versionId, t.position),
+    index("passages_user_id_idx").on(t.userId),
+    belongsToVersion("passages_version_fk", t),
     ownerOnly(),
   ],
 );

@@ -2,7 +2,7 @@ import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import type { Auth } from "./auth.js";
 import type { UserDatabase } from "./db/client.js";
-import { NotFoundError } from "./errors.js";
+import { NotFoundError, UserError } from "./errors.js";
 import { documentRoutes } from "./routes/documents.js";
 
 declare global {
@@ -46,6 +46,10 @@ export function createApp({ auth, db }: { auth: Auth; db: UserDatabase }) {
     if (res.headersSent) return next(error);
     if (error instanceof NotFoundError) {
       res.status(404).json({ error: "Not found." });
+      return;
+    }
+    if (error instanceof UserError) {
+      res.status(error.status).json({ error: error.message, ...error.details });
       return;
     }
     if (typeof error?.status === "number" && error.status >= 400 && error.status < 500) {

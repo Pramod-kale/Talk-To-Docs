@@ -1,0 +1,10 @@
+{
+  "name": "chat-with-your-documents",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test -w @app/api"
+  }
+}

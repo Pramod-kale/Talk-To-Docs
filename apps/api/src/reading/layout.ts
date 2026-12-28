@@ -18,6 +18,7 @@ interface Cell {
 interface Line {
   y: number;
   size: number;
+  items: TextItem[];
   cells: Cell[];
 }
 
@@ -59,10 +60,20 @@ export function toLines(items: TextItem[], wordGap = 1): Line[] {
   const rows: { y: number; size: number; items: TextItem[] }[] = [];
   for (const item of [...items].sort((a, b) => a.y - b.y)) {
     const row = rows.at(-1);
-    if (row && Math.abs(item.y - row.y) < 0.45 * Math.min(item.size, row.size)) row.items.push(item);
+    // A footnote mark sits higher than its line, and is the first to come up.
+    const isMark = row?.items.every((i) => /^\d{1,3}$/.test(i.text.trim()) && i.size < item.size * 0.8);
+    if (row && isMark && item.y - row.y < 0.6 * item.size) {
+      row.items.push(item);
+      Object.assign(row, { y: item.y, size: item.size });
+    } else if (row && Math.abs(item.y - row.y) < 0.45 * Math.min(item.size, row.size)) row.items.push(item);
     else rows.push({ y: item.y, size: item.size, items: [item] });
   }
-  return rows.map((row) => ({ y: row.y, size: median(row.items.map((i) => i.size)), cells: toCells(row.items, wordGap) }));
+  return rows.map(({ y, items }) => ({
+    y,
+    items,
+    size: median(items.map((i) => i.size)),
+    cells: toCells(items, wordGap),
+  }));
 }
 
 function toCells(items: TextItem[], wordGap: number): Cell[] {
@@ -89,14 +100,18 @@ function toCells(items: TextItem[], wordGap: number): Cell[] {
   return [first, second, ...others];
 }
 
-/** The size most characters on the page use. Larger text is a heading. */
+/**
+ * The size of the body text. Anything larger is a heading. This is the largest
+ * size with a real share of the characters, since long footnotes can outweigh the body.
+ */
 export function commonSize(items: TextItem[]) {
   const counts = new Map<number, number>();
   for (const item of items) {
     const size = Math.round(item.size * 2) / 2;
     counts.set(size, (counts.get(size) ?? 0) + item.text.length);
   }
-  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+  const most = Math.max(0, ...counts.values());
+  return Math.max(0, ...[...counts].filter(([, count]) => count >= most * 0.5).map(([size]) => size));
 }
 
 /** End of the run of lines from `start` that look like rows with several cells. */
@@ -138,11 +153,12 @@ function isProseColumns(region: Line[], pageWidth: number) {
 
 function proseColumns(region: Line[], bodySize: number): Block[] {
   const columns = findColumns(region);
+  const items = region.flatMap((l) => l.items);
   return columns.flatMap((_, c) => {
-    const lines = region
-      .map((l) => ({ ...l, cells: l.cells.filter((cell) => columnOf(cell, columns) === c) }))
-      .filter((l) => l.cells.length);
-    return prose(lines, bodySize);
+    // Lines are put together again for each column, because a footnote in one
+    // column can sit at the height of a body line in the next.
+    const inside = items.filter((i) => columnOf({ x0: i.x, x1: i.x + i.width }, columns) === c);
+    return prose(toLines(inside), bodySize);
   });
 }
 
@@ -164,7 +180,7 @@ function findColumns(region: Line[]): Column[] {
   return columns.sort((a, b) => a[0] - b[0]);
 }
 
-function columnOf(cell: Cell, columns: Column[]) {
+function columnOf(cell: Pick<Cell, "x0" | "x1">, columns: Column[]) {
   let best = 0;
   let bestScore = -Infinity;
   columns.forEach(([a, b], i) => {

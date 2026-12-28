@@ -18,6 +18,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  vector,
 } from "drizzle-orm/pg-core";
 import type { Block } from "../reading/blocks.js";
 import type { Piece } from "../reading/passages.js";
@@ -178,6 +179,7 @@ export const documentVersions = pgTable(
   ],
 );
 
+const keywords = customType<{ data: string }>({ dataType: () => "tsvector" });
 const bytes = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 /** Ties a row to a version of the same user, and removes it with that version. */
@@ -230,10 +232,19 @@ export const passages = pgTable(
     lastPage: integer("last_page").notNull(),
     pieces: jsonb("pieces").$type<Piece[]>().notNull(),
     text: text("text").notNull(),
+    // The length belongs to the search model, bge-m3. Another model needs its
+    // own length here, and every document has to be read again.
+    embedding: vector("embedding", { dimensions: 1024 }).notNull(),
+    keywords: keywords("keywords")
+      .notNull()
+      .generatedAlwaysAs(sql`to_tsvector('english', coalesce(section, '') || ' ' || text)`),
   },
   (t) => [
     unique("passages_position_key").on(t.versionId, t.position),
     index("passages_user_id_idx").on(t.userId),
+    // Search compares the question with every passage of the user, on purpose. An
+    // approximate vector index combined with the ownership rule can miss passages
+    // without any error, and the limits per account keep an exact search fast.
     belongsToVersion("passages_version_fk", t),
     ownerOnly(),
   ],

@@ -128,6 +128,10 @@ test("Markdown keeps headings, lists and tables", () => {
   ]);
 });
 
+test("asterisks that are not Markdown are kept", () => {
+  expect(textBlocks("**Note:** see AD 2020-**-**")).toEqual([{ type: "paragraph", text: "Note: see AD 2020-**-**" }]);
+});
+
 describe("passages", () => {
   const table = (rows: string[][]): Block => ({ type: "table", rows });
 

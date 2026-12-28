@@ -1,17 +1,29 @@
 import { z } from "zod";
 
+const modelSettings = {
+  /** Where Ollama runs. */
+  OLLAMA_URL: z.url().default("http://localhost:11434"),
+  /** Turns text into vectors for search. */
+  SEARCH_MODEL: z.string().min(1).default("bge-m3"),
+};
+
 const schema = z.object({
   APP_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
   DATABASE_URL: z.string().min(1),
   AUTH_DATABASE_URL: z.string().min(1),
+  ...modelSettings,
+  /** Writes answers. */
+  WRITER_MODEL: z.string().min(1).default("qwen3.5:9b"),
+  /** Reviews them. Use a model from a different maker than the writer. */
+  REVIEWER_MODEL: z.string().min(1).default("llama3.1:8b"),
   PORT: z.coerce.number().int().default(4000),
 });
 
 const workerSchema = z.object({
   DATABASE_URL: z.string().min(1),
-  /** Where Ollama runs, and the model that reads scanned pages. */
-  OLLAMA_URL: z.url().default("http://localhost:11434"),
+  ...modelSettings,
+  /** Reads scanned pages. */
   READER_MODEL: z.string().min(1).default("qwen3.5:9b"),
 });
 

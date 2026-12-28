@@ -1,5 +1,6 @@
 import request from "supertest";
 import { inject } from "vitest";
+import type { Embed } from "../src/answering/search.js";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/auth.js";
 import { createAuthDatabase, createUserDatabase, type UserDatabase } from "../src/db/client.js";
@@ -54,3 +55,18 @@ export function addDocument(db: UserDatabase, userId: string, name: string) {
     return doc!;
   });
 }
+
+/**
+ * Stands in for the search model. Texts that share words get similar vectors,
+ * which is enough to test everything around the model.
+ */
+export const fakeEmbed: Embed = async (texts) =>
+  texts.map((text) => {
+    const vector = Array<number>(1024).fill(0);
+    for (const word of text.toLowerCase().match(/[a-z]{3,}/g) ?? ["none"]) {
+      let hash = 7;
+      for (const letter of word) hash = (hash * 31 + letter.charCodeAt(0)) % 1024;
+      vector[hash]! += 1;
+    }
+    return vector;
+  });

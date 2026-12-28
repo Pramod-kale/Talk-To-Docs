@@ -4,10 +4,13 @@ const tableDivider = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/;
 const cells = (line: string) =>
   line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((c) => plain(c.replaceAll("\\|", "|")));
 const plain = (text: string) =>
-  text.replace(/<br\s*\/?>/gi, " ").replace(/\*\*(.+?)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1").replace(/\s+/g, " ").trim();
+  text.replace(/<br\s*\/?>/gi, " ").replace(/\*\*(?=[^*]*[\p{L}\d])([^*]+)\*\*/gu, "$1").replace(/`([^`]+)`/g, "$1").replace(/\s+/g, " ").trim();
 
-/** Reads plain text and Markdown: headings, pipe tables, and paragraphs split by empty lines. */
-export function textBlocks(text: string): Block[] {
+/**
+ * Reads plain text and Markdown: headings, pipe tables, and paragraphs split by
+ * empty lines, or by every line break if `eachLine` is set.
+ */
+export function textBlocks(text: string, { eachLine = false } = {}): Block[] {
   const blocks: Block[] = [];
   let paragraph: string[] = [];
   const finish = () => {
@@ -32,7 +35,7 @@ export function textBlocks(text: string): Block[] {
     } else if (!line.trim()) finish();
     else {
       // Each list item is its own paragraph.
-      if (/^\s*(?:[-*+•]|\d+[.)])\s/.test(line)) finish();
+      if (eachLine || /^\s*(?:[-*+•]|\d+[.)])\s/.test(line)) finish();
       paragraph.push(line);
     }
   }

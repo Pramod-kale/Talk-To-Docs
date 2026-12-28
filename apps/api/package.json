@@ -10,7 +10,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=../../.env src/db/migrate.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "OLLAMA_URL=http://localhost:11434 tsx --env-file=../../.env eval/run.ts"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",

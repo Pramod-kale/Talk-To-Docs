@@ -1,9 +1,10 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
-import { ModelUnavailableError, type ReadScan } from "../src/reading/scans.js";
+import { ModelUnavailableError } from "../src/models/ollama.js";
+import type { ReadScan } from "../src/reading/scans.js";
 import { type Claim, LEASE_SECONDS, MAX_PAGES, readVersion } from "../src/worker/read-version.js";
 import { borderedTable, pdf } from "./files.js";
-import { signUp, startApp } from "./helpers.js";
+import { fakeEmbed, signUp, startApp } from "./helpers.js";
 
 const { app, db, close } = startApp();
 const admin = new pg.Pool({ connectionString: inject("urls").admin });
@@ -37,7 +38,8 @@ async function claim(versionId: string): Promise<Claim | undefined> {
   }
 }
 
-const read = async (versionId: string, readScan = noModel) => readVersion(db, readScan, (await claim(versionId))!);
+const read = async (versionId: string, readScan = noModel, embed = fakeEmbed) =>
+  readVersion(db, { readScan, embed }, (await claim(versionId))!);
 const details = async (id: string) => (await ana.agent.get(`/api/documents/${id}`)).body.document;
 const page = async (id: string, number: number) => (await ana.agent.get(`/api/documents/${id}/pages/${number}`)).body;
 
@@ -92,6 +94,17 @@ test("a file with too many pages is refused", async () => {
   expect(await details(id)).toMatchObject({ status: "failed", error: expect.stringContaining("limit is 300") });
 });
 
+test("without the search model the file fails with the reason, and trying again finishes it", async () => {
+  const { id, versionId } = await upload(pdf([typed("Needs a vector")]));
+  await read(versionId, noModel, async () => {
+    throw new ModelUnavailableError();
+  });
+  expect(await details(id)).toMatchObject({ status: "failed", pagesRead: 1, error: expect.stringContaining("Ollama") });
+  expect((await ana.agent.post(`/api/documents/${id}/retry`)).status).toBe(202);
+  await read(versionId);
+  expect(await details(id)).toMatchObject({ status: "ready", error: null });
+});
+
 describe("when a worker stops", () => {
   const expire = (id: string) =>
     admin.query("update document_versions set lease_until = now() - interval '1 second' where id = $1", [id]);
@@ -103,9 +116,9 @@ describe("when a worker stops", () => {
     await expire(versionId);
     const second = (await claim(versionId))!;
     expect(second.attempt).toBe(2);
-    await readVersion(db, noModel, first);
+    await readVersion(db, { readScan: noModel, embed: fakeEmbed }, first);
     expect(await details(id)).toMatchObject({ status: "reading", pagesRead: 0 });
-    await readVersion(db, noModel, second);
+    await readVersion(db, { readScan: noModel, embed: fakeEmbed }, second);
     expect(await details(id)).toMatchObject({ status: "ready" });
   });
 

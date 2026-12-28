@@ -1,17 +1,27 @@
 import { and, asc, eq } from "drizzle-orm";
+import { type Embed, textToEmbed } from "../answering/search.js";
 import type { UserDatabase } from "../db/client.js";
-import { documentVersions, pages, passages, versionFiles } from "../db/schema.js";
+import { documents, documentVersions, pages, passages, versionFiles } from "../db/schema.js";
+import { ModelUnavailableError } from "../models/ollama.js";
 import type { Block, ReadPage } from "../reading/blocks.js";
 import { UnreadableError } from "../reading/errors.js";
 import { openFile } from "../reading/open-file.js";
 import { buildPassages } from "../reading/passages.js";
-import { ModelUnavailableError, type ReadScan } from "../reading/scans.js";
+import type { ReadScan } from "../reading/scans.js";
 
 export const MAX_PAGES = 300;
 /** Renewed while the worker is alive, so a file is picked up soon after a worker stops. */
 export const LEASE_SECONDS = 60;
 const MAX_ATTEMPTS = 3;
 const MAX_BROKEN_PAGES = 5;
+
+const EMBED_AT_ONCE = 16;
+const NO_SEARCH_MODEL = "The local model that search needs is not running. Start Ollama, then try again.";
+
+export interface ReadingModels {
+  readScan: ReadScan;
+  embed: Embed;
+}
 
 /** The document was deleted, or another worker took over. */
 class LostClaimError extends Error {}
@@ -22,12 +32,12 @@ export interface Claim {
   attempt: number;
 }
 
-export async function readVersion(db: UserDatabase, readScan: ReadScan, claim: Claim): Promise<void> {
+export async function readVersion(db: UserDatabase, models: ReadingModels, claim: Claim): Promise<void> {
   const renewal = setInterval(() => {
     update(db, claim, { leaseUntil: new Date(Date.now() + LEASE_SECONDS * 1000) }).catch(() => {});
   }, (LEASE_SECONDS * 1000) / 3);
   try {
-    await readAll(db, readScan, claim);
+    await readAll(db, models, claim);
   } catch (error) {
     if (error instanceof LostClaimError) return;
     const final = error instanceof UnreadableError || claim.attempt >= MAX_ATTEMPTS;
@@ -71,7 +81,7 @@ const stillOurs = (claim: Claim) =>
     eq(documentVersions.attempts, claim.attempt),
   );
 
-async function readAll(db: UserDatabase, readScan: ReadScan, claim: Claim) {
+async function readAll(db: UserDatabase, models: ReadingModels, claim: Claim) {
   const { file, done } = await db.asUser(claim.userId, async (tx) => {
     const [file] = await tx
       .select({ kind: documentVersions.kind, data: versionFiles.data })
@@ -99,7 +109,7 @@ async function readAll(db: UserDatabase, readScan: ReadScan, claim: Claim) {
       let page: ReadPage;
       try {
         const read = await open.read(number);
-        page = read.picture ? await scannedPage(read.page, read.picture, readScan) : read.page;
+        page = read.picture ? await scannedPage(read.page, read.picture, models.readScan) : read.page;
       } catch (error) {
         if (++broken > MAX_BROKEN_PAGES) throw error;
         // One bad page should not cost the user the rest of the document.
@@ -121,7 +131,7 @@ async function readAll(db: UserDatabase, readScan: ReadScan, claim: Claim) {
   } finally {
     open.close();
   }
-  await finish(db, claim);
+  await finish(db, models.embed, claim);
 }
 
 /** Postgres refuses zero bytes and half characters, which damaged files can contain. */
@@ -141,25 +151,43 @@ async function scannedPage(page: ReadPage, picture: Uint8Array, readScan: ReadSc
   }
 }
 
-/** Cuts the pages into passages and marks the version ready, all at once. */
-async function finish(db: UserDatabase, claim: Claim) {
-  await db.asUser(claim.userId, async (tx) => {
+/** Cuts the pages into passages that can be searched, and marks the version ready. */
+async function finish(db: UserDatabase, embed: Embed, claim: Claim) {
+  const { read, name } = await db.asUser(claim.userId, async (tx) => {
+    const [document] = await tx
+      .select({ name: documents.name })
+      .from(documents)
+      .innerJoin(documentVersions, eq(documentVersions.documentId, documents.id))
+      .where(eq(documentVersions.id, claim.id));
+    if (!document) throw new LostClaimError();
     const read = await tx.select().from(pages).where(eq(pages.versionId, claim.id)).orderBy(asc(pages.number));
-    const found = buildPassages(read);
-    if (found.length === 0) {
-      throw new UnreadableError(read.find((p) => p.warning)?.warning ?? "There is no text in this file.");
-    }
-    await tx.delete(passages).where(eq(passages.versionId, claim.id));
-    for (let i = 0; i < found.length; i += 200) {
-      await tx
-        .insert(passages)
-        .values(found.slice(i, i + 200).map((p) => ({ ...p, versionId: claim.id, userId: claim.userId })));
-    }
+    return { read, name: document.name };
+  });
+  const found = buildPassages(read);
+  if (found.length === 0) {
+    throw new UnreadableError(read.find((p) => p.warning)?.warning ?? "There is no text in this file.");
+  }
+
+  const rows: (typeof passages.$inferInsert)[] = [];
+  for (let i = 0; i < found.length; i += EMBED_AT_ONCE) {
+    const batch = found.slice(i, i + EMBED_AT_ONCE);
+    const vectors = await embed(batch.map((p) => textToEmbed(name, p))).catch((error) => {
+      // The pages are kept, so trying again later is quick.
+      if (error instanceof ModelUnavailableError) throw new UnreadableError(NO_SEARCH_MODEL);
+      throw error;
+    });
+    batch.forEach((p, j) => rows.push({ ...p, embedding: vectors[j]!, versionId: claim.id, userId: claim.userId }));
+  }
+
+  await db.asUser(claim.userId, async (tx) => {
+    // First, because it locks the version: from here on it can't be deleted or taken over.
     const changed = await tx
       .update(documentVersions)
       .set({ status: "ready", leaseUntil: null, error: null })
       .where(stillOurs(claim))
       .returning({ id: documentVersions.id });
     if (changed.length === 0) throw new LostClaimError();
+    await tx.delete(passages).where(eq(passages.versionId, claim.id));
+    for (let i = 0; i < rows.length; i += 100) await tx.insert(passages).values(rows.slice(i, i + 100));
   });
 }

@@ -1,14 +1,19 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadWorkerConfig } from "../config.js";
 import { createUserDatabase } from "../db/client.js";
-import { ollamaScanReader } from "../reading/scans.js";
-import { LEASE_SECONDS, readVersion } from "./read-version.js";
+import { createOllama } from "../models/ollama.js";
+import { scanReader } from "../reading/scans.js";
+import { LEASE_SECONDS, type ReadingModels, readVersion } from "./read-version.js";
 
 const POLL_MS = 1000;
 
 const config = loadWorkerConfig();
 const db = createUserDatabase(config.DATABASE_URL);
-const readScan = ollamaScanReader(config.OLLAMA_URL, config.READER_MODEL);
+const ollama = createOllama(config.OLLAMA_URL);
+const models: ReadingModels = {
+  readScan: scanReader(ollama, config.READER_MODEL),
+  embed: (texts) => ollama.embed(config.SEARCH_MODEL, texts),
+};
 
 const stop = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -23,7 +28,7 @@ console.log("Worker is waiting for files.");
 while (!stop.signal.aborted) {
   try {
     const claim = await db.claimNextVersion(LEASE_SECONDS);
-    if (claim) await readVersion(db, readScan, claim);
+    if (claim) await readVersion(db, models, claim);
     else await sleep(POLL_MS, undefined, { signal: stop.signal }).catch(() => {});
   } catch (error) {
     console.error("Worker error:", (error as Error).name);

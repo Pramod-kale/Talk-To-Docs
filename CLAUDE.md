@@ -28,8 +28,12 @@ retrieval-augmented generation (RAG). The plan is in `docs/first-draft.md`.
   `ownerOnly()`. A foreign key to another user table includes `user_id`.
 - Someone else's record gives the same 404 as a missing one.
 - Never log document text, questions, answers or passwords.
-- Models are a setting. Do not tie the code to one provider, and do not download
-  a local model until the user has chosen between Qwen and Llama.
+- Models run locally through Ollama. No paid services. Model names are settings.
+- One model writes an answer and a different one reviews it. If they disagree,
+  the first rechecks once. If they still disagree, the user gets no answer and
+  the closest sections instead.
+- Ollama's default context is 4,096 tokens, so always set the context size.
+- Entering model connections in the app (address, token) comes after version one.
 - Interface text is plain and short. Status is always in words, never colour alone.
 
 ## Before saying something works

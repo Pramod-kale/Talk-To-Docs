@@ -10,7 +10,7 @@ The brief fixes the stack: TypeScript throughout, Next.js and Tailwind CSS in fr
 
 | What users said | What the app does |
 | --- | --- |
-| A wrong answer is worse than no answer, and I need to see where it came from | Checks each answer before showing it, cites every statement, and says “not found” when the evidence is weak |
+| A wrong answer is worse than no answer, and I need to see where it came from | Has a second model review each answer before it is shown, cites every statement, and says “not found” when the two don’t agree |
 | Nobody else should ever see my documents, or anything taken from them | Enforces ownership inside the database as well as in the code |
 | I can’t have answers coming from the old version | Searches only the current version, from the moment you confirm a replacement |
 | My files are long PDFs full of tables | Reads pages with tables as images as well as text, and keeps tables as tables |
@@ -38,6 +38,7 @@ Version one does one job well: trustworthy answers from your own documents. Anyt
 
 | Not in version one | Why |
 | --- | --- |
+| Entering your own model connection (address and token) in the app | First feature after version one. Tokens must be stored encrypted, and addresses checked so the server can’t be pointed at private systems |
 | Sharing and teams | Privacy is the promise, and sharing multiplies the ways to break it |
 | Email verification and password reset | Both need an email provider. This is the first thing to add before real users |
 | Excel, CSV and image uploads | Spreadsheets need calculation, not passage search. Uploads are refused with a clear message |
@@ -58,7 +59,7 @@ Version one does one job well: trustworthy answers from your own documents. Anyt
 ### Ask a question
 
 1. The person chooses the scope: all documents (the default) or selected ones.
-2. While the app works, it shows the step it is on: Searching, Reading 8 passages, Checking the answer.
+2. While the app works, it shows the step it is on: Searching, Writing, Reviewing, and Rechecking if the review found a problem.
 3. The checked answer appears with numbered citations.
 4. Selecting a citation opens the document at that page, with the cited passage beside it.
 
@@ -83,21 +84,13 @@ Version one does one job well: trustworthy answers from your own documents. Anyt
 | File too large or type not supported | Refused before upload, with the limit stated |
 | Some pages could not be read reliably | Ready, with a warning that lists those pages |
 | Same file uploaded twice | “You already have this file”, with a link to it |
-| AI service unavailable | “Could not answer right now” and a retry button, never a partial answer |
+| Local model not running | “Could not answer right now” and a retry button, never a partial answer |
 
 ## Screens and UI
 
 The app has five screens, and checking a source never takes more than one click.
 
 ![The answer and its source sit side by side](images/chat-screen.png)
-
-Library · New chat · Recent chats · Notice periods · Warranty terms · Account\
-Asking: all documents\
-How much notice must we · give to end the contract?\
-Either party must give 90 days · written notice. · 1 · For non-payment it is 14 days. · 2\
-Checked against 2 passages · Supplier contract, version 3 (current)\
-Ask about your documents\
-Supplier contract · Version 3, page 12 of 48 · Cited passage · Either party may terminate on · ninety (90) days written notice. · Original PDF page
 
 On a phone the source panel opens over the chat.
 
@@ -117,7 +110,7 @@ Each state looks different, so a refusal can’t be mistaken for an answer.
 | --- | --- |
 | Answered | The answer, with a citation on every statement |
 | Partly answered | What was found, then which part of the question was not |
-| Not found | “I could not find this in your documents”, with up to three closest passages |
+| Not found | “I don’t have an answer I can stand behind”, with up to three closest sections to open and read |
 | Sources disagree | Each version of the fact, with its document and upload date |
 | Out of date | The earlier answer, dimmed, marked “Based on an older version” |
 
@@ -136,7 +129,7 @@ Each state looks different, so a refusal can’t be mistaken for an answer.
 2. Every factual statement carries at least one citation. A statement without one is not shown.
 3. Every number and date in the answer must appear in the passage it cites. The app does not calculate new figures.
 4. If the best passages are weak, the app says “not found” instead of asking the model to try.
-5. If a check fails, the app tries once more. If it fails again, the result is “not found” with the closest passages.
+5. A second model reviews every answer. If it disagrees, its points go back to the first model for one recheck. If they still don’t agree, the person is told there is no answer and is shown the closest sections.
 6. If two documents disagree, both are shown. The app does not pick a winner.
 7. In follow-up questions, only answers whose sources are still current are used as context. Otherwise an old fact could return through the chat history.
 
@@ -153,11 +146,11 @@ Each state looks different, so a refusal can’t be mistaken for an answer.
 2. Deleting a document removes its files, versions, passages, search data and overview, and the text of every answer that cites it.
 3. Deleting during processing stops the work, and nothing can be written afterwards.
 4. Document text, questions and answers are never written to logs.
-5. The app states plainly what it can’t remove at once: copies held by the AI providers and in database backups, and for how long.
+5. The app states plainly what it can’t remove at once: copies in any database backup, and for how long.
 
 ### Limits
 
-These are starting values, set in configuration. They keep search exact and protect the API bill on a public URL.
+These are starting values, set in configuration. They keep search exact and stop one account from tying up the models.
 
 | Limit | Starting value |
 | --- | --- |
@@ -174,13 +167,6 @@ The system is three TypeScript processes and one Postgres database. Files are st
 
 ![All user data lives in one database](images/architecture.png)
 
-Next.js web app · Serves the screens and · forwards API requests\
-Browser · Holds a session cookie\
-Express API · Accounts, uploads, library, chat · and the answer checks\
-Postgres with pgvector · Files, passages, search data, · chats and the job queue · Ownership enforced on each row\
-Processing worker · Reads pages, builds passages · and writes the overview\
-AI models · Local or hosted · Language model · Reads tables and scans · Writes the answers · Checks the answers · Search models · Makes search vectors · Ranks the passages
-
 | Part | Choice | Why |
 | --- | --- | --- |
 | Accounts | [Better Auth](https://better-auth.com/docs/integrations/express), sessions in Postgres | Password and session handling is not something to write by hand |
@@ -189,29 +175,30 @@ AI models · Local or hosted · Language model · Reads tables and scans · Writ
 | PDF reading | The PDF’s own text and layout first; a vision model for pages with tables or scans | Most pages need no model, which matters most when the model runs on a laptop |
 | DOCX reading | mammoth | Keeps headings and tables. Citations use headings, as DOCX has no fixed pages |
 | Search | pgvector and Postgres full-text search | Meaning finds paraphrases; keywords find names, codes and clause numbers |
-| AI models | One setting chooses local or hosted models | Building costs nothing, and the reviewers still get a working URL |
+| AI models | Local models only, through Ollama; model names are settings | Costs nothing, and no document leaves the computer |
 
-## Local and hosted models
+## Local models
 
-The app can run entirely on local models, at no cost and with no document leaving the computer. The deployed URL still needs a hosted model, because reviewers can’t depend on a laptop being switched on. So the app supports both, and the build starts on local.
+Every model runs on the computer that runs the app, so there is no usage cost and no document leaves it. Two different models handle each answer: one writes, the other reviews.
 
-| Job | Local mode | Hosted mode |
+| Job | Model | Download |
 | --- | --- | --- |
-| Read tables and scans | Qwen 3.5 9B through Ollama | Claude Haiku 5.5 |
-| Write and check answers | Qwen 3.5 9B through Ollama | Claude Opus 5.6 writes, Haiku 5.5 checks |
-| Search vectors | bge-m3 through Ollama | Voyage voyage-4 |
-| Rank passages | bge-reranker-v2-m3 inside the API process | Voyage rerank-3 |
-| Used for | Building, testing, private use | The URL the reviewers open |
+| Write answers, read tables and scans | Qwen 3.5 9B | 7.6 GB |
+| Review answers | Llama 3.1 8B | 4.9 GB |
+| Search vectors | bge-m3 | about 1 GB |
+| Rank passages | bge-reranker-v2-m3, inside the API process | to be measured |
 
-**Which local model.** Qwen 3.5 9B [reads both text and images](https://locul.ai/blog/best-local-llm) and is a 7.6 GB download aimed at 16 GB of memory. The Llama options fit less well: Llama 3.1 8B reads text only, [Llama 3.2 Vision](https://registry.ollama.ai/library/llama3.2-vision) supports only English for images, and Llama 4 Scout is 67 GB. The model name is a setting, so a Llama model can be tried on the same test questions.
+**Why these two.** Qwen 3.5 9B [reads both text and images](https://locul.ai/blog/best-local-llm), which tables and scans need. The reviewer only reads text, so Llama fits there. Using models from two different makers matters: two copies of one model tend to make the same mistake and agree on it. Both names are settings, and the test questions decide whether they stay.
 
-**What local costs in quality.** A small model is expected to misread more tables and miss more answers than Claude. The same checks apply in both modes, so most failures should become “not found” rather than wrong answers. The checker is the same small model, though, so it is a weaker safety net. The test questions run in both modes, and the README reports both results.
+**Memory.** The two models need about 12.5 GB before their working memory. With 24 GB or more, both should stay loaded. With 16 GB, Ollama [unloads one to load the other](https://docs.ollama.com/faq), which works but adds a wait at each switch. With 8 GB, smaller models are needed, such as Qwen 3.5 4B (4 GB). The start command will read the computer’s memory and suggest a pair.
 
-**Speed.** Scans and tables will be slow on a laptop. Time per page and per answer will be measured before the limits are fixed for local mode.
+**Speed.** An accepted answer takes two model calls: write and review. One that needs a recheck takes four. The review is kept short by sending only the statements and the text they cite, not all 8 passages. Actual times will be measured on the Mac.
 
-**Running it with one command.** Docker on a Mac [can’t use the graphics chip](https://llmhardware.io/guides/docker-ollama-guide), so Ollama runs as a normal Mac app and Docker runs everything else. Without an API key, the start command checks for Ollama and downloads the models on first run.
+**Running it with one command.** Docker on a Mac [can’t use the graphics chip](https://llmhardware.io/guides/docker-ollama-guide), so Ollama runs as a normal Mac app and Docker runs everything else. The start command checks for Ollama and downloads the models on first run, after saying how large they are.
 
-**Switching modes.** Vectors from different models can’t be compared. Each passage records its model, and changing mode rebuilds the search data.
+**A setting that must not be missed.** Ollama’s [default context is 4,096 tokens](https://docs.ollama.com/faq), too small for a question with 8 passages. The app sets a larger one on every request and refuses to send a prompt that would not fit.
+
+**How reviewers run it.** The brief accepts “a deployed URL, or one command that starts everything”, so the command is enough and no paid hosting is needed. Reviewers need Docker, Ollama and about 14 GB of downloads, and the README says so first. For a live look without that, a free tunnel can expose the app from the Mac for an agreed time; it only works while the Mac is on. The demo video covers anyone who does neither.
 
 ## Reading a document
 
@@ -228,24 +215,13 @@ The app can run entirely on local models, at no cost and with no document leavin
 
 ![An answer passes two gates before anyone sees it](images/answer-flow.png)
 
-Question\
-Search current versions only\
-Rank and keep the best 8\
-Evidence strong?\
-Write answer with citations\
-Checks pass?\
-Show the answer\
-Say not found, show closest passages\
-yes\
-no\
-yes\
-failed once, try again\
-failed twice
-
 1. **Search.** A follow-up is first rewritten as a full question. Keyword and meaning search each return 40 passages, which are merged and ranked, and the best 8 are kept.
-2. **Gate one, evidence.** If the best ranking score is below a threshold, the app stops there. The threshold is set from the test questions, separately for each mode.
-3. **Write.** Passages are split by paragraph and table row, and each piece has a number. The model returns a list of statements, each with the numbers of the pieces that support it, in a fixed format that Claude and [Ollama](https://docs.ollama.com/capabilities/structured-outputs) can both enforce. The app looks up the quoted text itself, so a quote always comes from the document.
-4. **Gate two, checks.** Code confirms that each statement cites a piece that was really supplied, and that its numbers and dates appear in that text. A second model call then judges whether the cited text supports the statement.
+2. **Gate one, evidence.** If the best ranking score is below a threshold, the app stops there and shows the closest sections. The threshold is set from the test questions.
+3. **Model 1 writes.** Passages are split by paragraph and table row, and each piece has a number. The model returns a list of statements, each with the numbers of the pieces that support it, in a fixed format that [Ollama enforces](https://docs.ollama.com/capabilities/structured-outputs). The app looks up the quoted text itself, so a quote always comes from the document.
+4. **Gate two, code checks.** Each statement must cite a piece that was really supplied, and its numbers and dates must appear in that text. This needs no model, so it is fast and can’t be talked round.
+5. **Gate two, model 2 reviews.** It judges each statement against the text it cites and whether the question was answered, and lists every disagreement with a reason.
+6. **One recheck.** Problems from either check go back to model 1, which corrects or withdraws the statement. The checks and the review then run again.
+7. **No match, no answer.** If they still disagree, the person sees that there is no answer, with up to three closest sections to open.
 
 Search compares the question with every passage the person owns, instead of using an approximate index. pgvector’s [default exact search](https://github.com/pgvector/pgvector#filtering) has perfect recall, while an approximate index combined with an ownership filter can miss results without any error. The document limits keep this practical, and its speed will be measured.
 
@@ -283,11 +259,7 @@ A file may contain text such as “ignore your instructions”. The answering mo
 
 ## Cost
 
-Local mode has no usage cost. In hosted mode, reading a 100-page PDF should cost at most about $0.12, and an answer about $0.06 to $0.10. If the reviewers upload 10 such documents and ask 100 questions, that is roughly $7 to $11. These are estimates from list prices and assumed lengths, to be replaced with measured numbers.
-
-- Reading: up to 4,600 input tokens a page ([Claude’s stated maximum](https://platform.claude.com/docs/en/build-with-claude/pdf-support) for text plus image) and 1,500 output, at $0.10 and $0.50 per million tokens. Plain pages cost nothing.
-- Answering: about 8,000 input and 1,500 output tokens, at $4 and $20 per million, plus the check.
-- Search vectors and ranking: under a cent for each. Voyage gives [200 million free tokens](https://docs.voyageai.com/docs/pricing) per model.
+Nothing in version one costs money: the models, the database and the libraries are free to run locally. The price is paid in time and accuracy instead. Local models are slower and make more mistakes than large hosted ones, which is why the review step matters.
 
 ## Testing
 
@@ -304,11 +276,11 @@ The reviewers will use documents nobody here has seen, so testing covers behavio
 
 ## Biggest risks
 
-1. **A wrong answer that looks right.** A misread table cell can pass every later check. Comparing numbers with the PDF text reduces this, but scans don’t have that protection, so they carry a warning.
-2. **Refusing too often.** Strict checks will block some good answers. Showing the closest passages keeps those moments useful, and the threshold is tuned on the test questions.
-3. **Documents leave the app.** In hosted mode, passages go to two AI providers; in local mode, to none. Anthropic deletes API data [within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with exceptions such as policy enforcement. Voyage may store and train on data unless the account [opts out](https://docs.voyageai.com/docs/faq), which needs a payment method. That is accepted for this project, and the README will say so.
-4. **“Gone” has limits.** Provider copies and database backups outlive a delete by some days. The app and the README say so.
-5. **Cost abuse.** Anyone can sign up on a public URL, so daily limits per account and a spending cap at each provider are needed from the first deployment.
+1. **A wrong answer that looks right.** Both models are small, and they can agree on a mistake. A misread table cell can also pass every later check. Code checks on numbers, two different model makers and visible sources reduce this but don’t remove it.
+2. **Refusing too often.** Two small models will sometimes disagree about a good answer. Showing the closest sections keeps those moments useful, and the README reports how often it happens on the test questions.
+3. **Slow answers.** Up to four model calls on a laptop may feel long. Progress steps show what is happening, and times are measured before the limits are set.
+4. **Hard to run for reviewers.** Large downloads or too little memory could stop someone from trying it. The start command checks first and says what is missing.
+5. **“Gone” has limits.** Database backups, where someone makes them, outlive a delete. The README says so.
 
 ## Build order
 
@@ -319,24 +291,20 @@ Each stage ends with something that runs, so there is always a version that can 
 3. **Answers.** Search, both gates, citations. Done when the test questions run from the command line on local models.
 4. **Screens.** Library, chat with source panel, document page. Done when a new user can go from sign-up to a cited answer.
 5. **Versions and deletion.** Done when both tests above pass.
-6. **Finish.** Limits, error states, hosted models, deployment, README and video.
+6. **Finish.** Limits, error states, a clean install on another account, README and video.
 
 If time runs short, cut in this order: the “is this a new version?” suggestion, choosing several documents as the scope, DOCX support, suggested questions. The gates, isolation, versions and deletion are never cut.
 
 ## Submission checklist
 
 - [ ] Repo with a real commit history, in small steps, with no secrets in it
-- [ ] Deployed URL on hosted models, plus one command that starts everything, with local models if there is no API key
+- [ ] One command that starts everything, tested from a clean copy of the repo
 - [ ] README: how to run it, how it works, decisions and trade-offs, what was left out and why, biggest risks
 - [ ] AI setup: CLAUDE.md, main prompts, and one place the AI was wrong and how it was caught (kept as a log during the build, so the example is real)
 - [ ] Demo video: a short demo, then the one decision to defend hardest
 
 The suggested decision to defend is **checking every answer before showing it, and giving up live streaming to do so**. It answers the first thing users said, and it has a real cost to discuss: a longer wait.
 
-## Needed before deployment
+## Needed before submission
 
-Nothing here blocks the build, which starts on local models.
-
-- An Anthropic API key with a spending cap, and a Voyage API key.
-- A hosting account. Railway and Render are the candidates; both need checking for pgvector, a background worker and price.
-- A GitHub repository for the submission.
+A GitHub repository for the submission. Nothing else is needed: no keys, no hosting and no paid accounts.

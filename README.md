@@ -56,5 +56,6 @@ After changing `apps/api/src/db/schema.ts`, run
 - There is no email verification or password reset. Both need an email provider.
 - Sign-in is limited to 10 failed attempts per account in 15 minutes. Someone
   could use this to lock a person out for that long.
-- Limits per network address share one count until the hosting provider passes on
-  visitors' addresses. This has to be set up at deployment.
+- Limits per network address share one count, because the app does not know
+  visitors' addresses when it runs on one computer. Hosting it publicly would
+  need that set up first.

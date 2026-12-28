@@ -92,6 +92,27 @@ export const isNumeric = (cell: string) => /\d/.test(cell) && !/[a-z]{3}/i.test(
 
 const MAX_HEADER_ROWS = 6;
 
+/**
+ * Without borders, nothing says how many columns a header such as "Revenue"
+ * covers. If "Revenue" and "Capital" both stand above "Health, Welfare", they
+ * cover those, and the label is repeated. Otherwise two columns would have the
+ * same name. In any other case it is left alone, as a guess could be wrong.
+ */
+function repeatGroups([groups, ...below]: string[][]): string[][] {
+  if (!groups || below.length === 0) return groups ? [groups] : [];
+  const starts = groups.flatMap((label, c) => (label ? [c] : []));
+  const spans = starts.map((start, i) => {
+    const columns = groups.slice(start, starts[i + 1]).map((_, k) => below.map((row) => row[start + k]!).join(" ").trim());
+    return { start, columns, names: columns.every(Boolean) && columns.length > 1 ? JSON.stringify(columns) : undefined };
+  });
+  const repeated = [...groups];
+  for (const { start, columns, names } of spans) {
+    if (!names || spans.filter((s) => s.names === names).length < 2) continue;
+    columns.forEach((_, k) => (repeated[start + k] = groups[start]!));
+  }
+  return [repeated, ...below];
+}
+
 /** Finds the title and header rows, and joins the headers into one name for each column. */
 export function splitHeader(rows: string[][], previous?: string[]) {
   const filled = (row: string[]) => row.filter(Boolean);
@@ -105,8 +126,9 @@ export function splitHeader(rows: string[][], previous?: string[]) {
   const hasTitle = rows[0]!.length > 1 && filled(rows[0]!).length === 1 && firstData !== 1 && rows.length > 2;
   const from = hasTitle ? 1 : 0;
   const until = firstData === -1 ? from + 1 : Math.min(firstData, from + MAX_HEADER_ROWS);
+  const headerRows = repeatGroups(rows.slice(from, until));
   const header = rows[0]!.map((_, c) =>
-    [...new Set(rows.slice(from, until).map((row) => row[c]!))].filter(Boolean).join(" "),
+    [...new Set(headerRows.map((row) => row[c]!))].filter(Boolean).join(" "),
   );
   return { title: hasTitle ? filled(rows[0]!)[0] : undefined, header, rows: rows.slice(until) };
 }

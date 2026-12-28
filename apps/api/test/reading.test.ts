@@ -162,6 +162,14 @@ describe("passages", () => {
   });
 
   test("a header over two rows becomes one name per column", () => {
+    const groups = (...labels: string[]) =>
+      splitHeader([["State", ...labels], ["", "Health", "Welfare", "Health", "Welfare"], ["Goa", "1", "2", "3", "4"]]).header;
+    expect(groups("Revenue", "", "Capital", "")).toEqual([
+      "State", "Revenue Health", "Revenue Welfare", "Capital Health", "Capital Welfare",
+    ]);
+    // Centred labels that landed on the second column: unclear, so not guessed at.
+    expect(groups("", "Revenue", "", "Capital")[3]).toBe("Health");
+
     const { header, rows } = splitHeader([["", "Revenue", "Revenue"], ["State", "Health", "Welfare"], ["Assam", "14", "2"]]);
     expect(header).toEqual(["State", "Revenue Health", "Revenue Welfare"]);
     expect(rows).toHaveLength(1);

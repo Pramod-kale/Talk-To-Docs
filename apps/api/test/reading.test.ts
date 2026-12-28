@@ -154,6 +154,25 @@ test("asterisks that are not Markdown are kept", () => {
 });
 
 describe("passages", () => {
+  const paragraph = (text: string) => ({ type: "paragraph" as const, text });
+
+  test("a sentence that runs over the page stays whole, on the page it starts on", () => {
+    const start = "Background. On October 29 a Boeing airplane had an accident after takeoff from Soekarno-";
+    const texts = (first: string, second: string) =>
+      buildPassages([
+        { number: 1, blocks: [paragraph(first), paragraph("1 A footnote about something else.")] },
+        { number: 2, blocks: [paragraph(second)] },
+      ]).flatMap((p) => p.pieces.map((piece) => [piece.page, pieceText(piece)]));
+
+    expect(texts(start, "Hatta Airport, with 189 deaths. The next sentence.")).toEqual([
+      [1, `${start}Hatta Airport, with 189 deaths.`],
+      [1, "1 A footnote about something else."],
+      [2, "The next sentence."],
+    ]);
+    const finished = "This paragraph is long enough and ends on its own page, with a full stop.";
+    expect(texts(finished, "Another one.")).toContainEqual([1, finished]);
+  });
+
   const table = (rows: string[][]): Block => ({ type: "table", rows });
 
   test("every table row carries its column names", () => {

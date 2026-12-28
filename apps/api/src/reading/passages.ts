@@ -51,7 +51,7 @@ export function buildPassages(pages: PageBlocks[]): Passage[] {
   };
 
   let openTable: { title?: string; header: string[]; columns: number; page: number } | undefined;
-  for (const page of withoutRunningHeaders(pages)) {
+  for (const page of joinSentences(withoutRunningHeaders(pages))) {
     page.blocks.forEach((block, i) => {
       if (block.type === "table") {
         const columns = block.rows[0]!.length;
@@ -163,6 +163,33 @@ function splitText(text: string) {
     rest = rest.slice(cut).trim();
   }
   return rest ? [...parts, rest] : parts;
+}
+
+/**
+ * A sentence that runs over the end of a page belongs to the page it starts on.
+ * In two halves, neither would say who or what it is about.
+ */
+export function joinSentences(pages: PageBlocks[]): PageBlocks[] {
+  const result = pages.map((page) => ({ ...page, blocks: [...page.blocks] }));
+  for (const [p, page] of result.entries()) {
+    const before = result[p - 1]?.blocks;
+    const [rest] = page.blocks;
+    if (!before || page.number !== result[p - 1]!.number + 1 || rest?.type !== "paragraph") continue;
+    // Footnotes stand below the text, so look above them.
+    const last = before.findLastIndex((b) => b.type !== "paragraph" || !/^\d{1,3} \p{Lu}/u.test(b.text));
+    const open = before[last];
+    if (open?.type !== "paragraph" || open.text.length < 60 || /[.!?:;]["”’)\]\d]*$/.test(open.text)) continue;
+    const end = /^.{1,600}?[.!?]["”’)]*(?=\s+["“(]?\p{Lu}|$)/su.exec(rest.text)?.[0];
+    if (!end || /^[•–\d(]/.test(end)) continue;
+    const isSplitWord = /[a-z]-$/.test(open.text);
+    const text = isSplitWord
+      ? (/^[a-z]/.test(end) ? open.text.slice(0, -1) : open.text) + end
+      : `${open.text} ${end}`;
+    before[last] = { ...open, text };
+    const remaining = rest.text.slice(end.length).trim();
+    page.blocks.splice(0, 1, ...(remaining ? [{ ...rest, text: remaining }] : []));
+  }
+  return result;
 }
 
 /** Drops lines such as "Page 4 of 80" that repeat at the top or bottom of most pages. */

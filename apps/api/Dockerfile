@@ -17,9 +17,9 @@ RUN npm ci -w @app/api --omit=dev
 FROM node:22-slim
 ENV NODE_ENV=production
 WORKDIR /app/apps/api
-COPY --from=runtime-packages /app/node_modules /app/node_modules
-COPY --from=build /app/apps/api/package.json ./
-COPY --from=build /app/apps/api/dist ./dist
-COPY --from=build /app/apps/api/drizzle ./drizzle
+COPY --chown=node:node --from=runtime-packages /app/node_modules /app/node_modules
+COPY --chown=node:node --from=build /app/apps/api/package.json ./
+COPY --chown=node:node --from=build /app/apps/api/dist ./dist
+COPY --chown=node:node --from=build /app/apps/api/drizzle ./drizzle
 USER node
 CMD ["node", "dist/server.js"]

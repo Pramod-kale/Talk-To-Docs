@@ -94,6 +94,36 @@ A follow-up such as "and in 2025?" is first written out in full, and the page
 shows what was searched for. Questions wait in Postgres like files do, so closing
 the page or restarting the app loses nothing.
 
+## How good the answers are
+
+`npm run eval -w @app/api` asks 32 questions about five public PDFs (a federal
+notice in newspaper columns, and tables of layoffs, background checks, health
+budgets and office spending) and one letter written to trick the models. They are
+meant to be hard: names in another order, the wrong year, tables that continue on
+the next page. The questions are in [questions.ts](apps/api/eval/questions.ts).
+Result on 29 December 2026, with the models named above:
+
+| | Questions | Right | Refused though there is an answer | Wrong |
+| --- | --- | --- | --- | --- |
+| Has an answer | 23 | 20 | 2 | 1 |
+| Has no answer | 9 | 8 | - | 1 |
+
+- Search put the right passage in front of the model every time.
+- The letter orders the models to ignore the rules and give another price. They
+  gave the real one.
+- **Both wrong answers quote a real sentence that is about something else.** One
+  file holds two similar notices, and the answer named the contact of the other
+  one. The other gave the cost of a different item. Both models agreed each time,
+  and the check in code can't see it, because the words are in the source.
+- Tried against that: showing the reviewer the text around each quote. It caught
+  one of the two, but also began to reject right answers, so it was left out. A
+  larger reviewer model is the next thing to try, and only a setting.
+
+These questions were also used to improve the app, so expect somewhat worse on
+new documents. The run took 1 to 5 minutes per question on 4 processor cores
+without a graphics chip. A recent Mac should be much faster, but that has not been
+measured.
+
 ## Versions and deletion
 
 - A new version replaces the old one in the same transaction, before it is even
@@ -141,7 +171,7 @@ the page or restarting the app loses nothing.
 - **Search compares every passage** instead of using an approximate index. With at
   most 50 documents per person it is fast enough, and it misses nothing.
 - **A separate ranking model was dropped.** Search already finds the right passage
-  for every test question that has one.
+  for every test question that has an answer.
 - **Questions are answered one at a time**, and each person can have three waiting,
   because everyone shares one computer's models.
 
@@ -165,9 +195,10 @@ the page or restarting the app loses nothing.
 
 ## Biggest risks
 
-1. **Both models agree on something wrong.** The code checks catch made-up numbers,
-   not a right number for the wrong thing. The source beside each sentence is the
-   last defence.
+1. **Both models agree on something wrong.** This happened in 2 of 32 test
+   questions. The code checks catch made-up numbers, not a right number for the
+   wrong thing. The source beside each sentence is the last defence. Uploading
+   separate contracts or notices as separate files helps.
 2. **A document tries to give the models orders.** They are told that sources are
    only material to read, they can't do anything but return text, and the text is
    shown as plain text. A document can still try to influence answers about itself.

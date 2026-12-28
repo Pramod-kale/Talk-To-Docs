@@ -174,6 +174,12 @@ the page or restarting the app loses nothing.
 3. **A table is read wrongly**, above all one without borders or in a scan.
 4. **Speed on a small computer**, where a question can take minutes.
 
+## How AI was used
+
+Claude Code wrote most of the code. [CLAUDE.md](CLAUDE.md) has the rules it works
+by, and [docs/ai-log.md](docs/ai-log.md) lists where it was wrong and how that was
+caught.
+
 ## Known limits
 
 - A table without borders can end up with a value in the wrong column if its

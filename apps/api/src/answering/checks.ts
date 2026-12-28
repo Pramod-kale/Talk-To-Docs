@@ -19,9 +19,11 @@ export function numbersIn(text: string): string[] {
 /**
  * Checks that need no model: every statement cites evidence that was supplied,
  * and every number in it is in that evidence. A document can't talk its way
- * past these.
+ * past these. A number that repeats the question, such as the year, may also
+ * stand elsewhere in the same document.
  */
-export function checkStatements(statements: Statement[], evidence: Evidence[]): Problem[] {
+export function checkStatements(statements: Statement[], evidence: Evidence[], question = ""): Problem[] {
+  const asked = new Set(numbersIn(question));
   const byNumber = new Map(evidence.map((e) => [e.number, e]));
   return statements.flatMap((statement, i) => {
     const problem = (reason: string) => [{ statement: i + 1, reason }];
@@ -31,7 +33,12 @@ export function checkStatements(statements: Statement[], evidence: Evidence[]): 
     const known = new Set(
       cited.flatMap((e) => numbersIn([e!.text, e!.title, e!.passage.section, e!.passage.documentName].filter(Boolean).join(" "))),
     );
-    const unknown = numbersIn(statement.text).filter((n) => !known.has(n));
+    const elsewhere = new Set(
+      evidence
+        .filter((e) => cited.some((c) => c!.passage.versionId === e.passage.versionId))
+        .flatMap((e) => numbersIn(e.text)),
+    );
+    const unknown = numbersIn(statement.text).filter((n) => !known.has(n) && !(asked.has(n) && elsewhere.has(n)));
     return unknown.length
       ? problem(`These numbers are not in the sources it cites: ${[...new Set(unknown)].join(", ")}.`)
       : [];

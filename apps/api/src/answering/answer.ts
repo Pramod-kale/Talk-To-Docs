@@ -142,7 +142,7 @@ async function write(models: Models, messages: Message[]) {
 /** Problems from the code checks and from the second model, in words the first model can act on. */
 async function findProblems(models: Models, question: string, statements: Statement[], evidence: Evidence[]) {
   const describe = ({ statement, reason }: Problem) => `Statement ${statement}: ${reason}`;
-  const failed = checkStatements(statements, evidence);
+  const failed = checkStatements(statements, evidence, question);
   // No need to spend the second model's time on something already known to be wrong.
   if (failed.length) return failed.map(describe);
 

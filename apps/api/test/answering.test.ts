@@ -55,6 +55,15 @@ describe("checks in code", () => {
     expect(reasons("North sold 988.", [2])[0]).toContain("988");
   });
 
+  test("a year from the question is fine only if the document has it", () => {
+    const pieces = [{ page: 1, text: "The report covers 2025." }, { page: 1, header: ["", "Sold"], rows: [["Total", "40"]] }];
+    const evidence = numberEvidence([passage({ section: null, pieces })]);
+    const check = (text: string, question: string) => checkStatements([{ text, sources: [2] }], evidence, question);
+    expect(check("In 2025, 40 were sold.", "How many were sold in 2025?")).toEqual([]);
+    expect(check("In 2019, 40 were sold.", "How many were sold in 2019?")[0]!.reason).toContain("2019");
+    expect(check("In 2025, 40 were sold.", "How many were sold?")).toHaveLength(1);
+  });
+
   test("a statement without a real source is caught", () => {
     expect(reasons("Sales grew.", [])[0]).toContain("no source");
     expect(reasons("Sales grew.", [1, 9])[0]).toContain("does not exist");

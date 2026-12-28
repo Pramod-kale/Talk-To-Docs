@@ -88,7 +88,7 @@ export function pieceText(piece: Piece): string {
 
 /** Years head columns far more often than they fill them: "2024", "FY 2024", "2023-24". */
 const isYear = (cell: string) => /^(?:FY\s?)?(?:19|20)\d\d(?:\s?[-–/]\s?\d{2,4})?$/i.test(cell);
-const isNumeric = (cell: string) => /\d/.test(cell) && !/[a-z]{3}/i.test(cell) && !isYear(cell);
+export const isNumeric = (cell: string) => /\d/.test(cell) && !/[a-z]{3}/i.test(cell) && !isYear(cell);
 
 const MAX_HEADER_ROWS = 6;
 

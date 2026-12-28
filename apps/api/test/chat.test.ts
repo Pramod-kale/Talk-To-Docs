@@ -50,7 +50,7 @@ function models({ found = true, onWrite = async () => {}, rewrite = "" } = {}) {
       return reply({ statements: [{ statement: 1, reason: "", supported: true }], answersQuestion: { reason: "", yes: true } });
     }
     await onWrite();
-    return reply(found ? { statements: [{ text: "Notice is ninety days.", sources: [1] }], found } : { statements: [], found });
+    return reply({ notes: "", statements: found ? [{ text: "Notice is ninety days.", sources: [1] }] : [], found });
   };
   return { prompts, embed: fakeEmbed, writer: "writer", reviewer: "reviewer", ollama: { chat } };
 }

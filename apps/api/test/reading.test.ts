@@ -57,6 +57,27 @@ describe("tables in PDFs", () => {
     ]);
   });
 
+  test("a group header repeats above each of its columns", async () => {
+    // "Revenue" and "Capital" each cover two columns with the same names.
+    const page: PdfPage = {
+      texts: [
+        ["Revenue", 180, 114], ["Capital", 380, 114],
+        ["State", 54, 134], ["Health", 154, 134], ["Welfare", 254, 134], ["Health", 354, 134], ["Welfare", 454, 134],
+        ["Goa", 54, 154], ["10", 154, 154], ["20", 254, 154], ["30", 354, 154], ["40", 454, 154],
+      ].map(([text, x, y]) => ({ text, x, y }) as { text: string; x: number; y: number }),
+      lines: [
+        [50, 100, 550, 100], [50, 120, 550, 120], [50, 140, 550, 140], [50, 160, 550, 160],
+        [50, 100, 50, 160], [150, 100, 150, 160], [350, 100, 350, 160], [550, 100, 550, 160],
+        [250, 120, 250, 160], [450, 120, 450, 160],
+      ],
+    };
+    expect(tableIn(await blocksOf(page))).toEqual([
+      ["", "Revenue", "Revenue", "Capital", "Capital"],
+      ["State", "Health", "Welfare", "Health", "Welfare"],
+      ["Goa", "10", "20", "30", "40"],
+    ]);
+  });
+
   test("dots that lead to a number are not text", async () => {
     const texts = ["Labour", "Parts", "Travel"].flatMap((name, i) => [
       { x: 50, y: 100 + i * 14, text: `${name} ..............................` },

@@ -3,23 +3,34 @@
 Upload your own documents, ask questions in plain language, and see where every
 answer came from.
 
-**Status:** stage 2 of 6. You can create an account, upload documents, and see
-what the app read on each page. Asking questions comes next. The full plan is
-in [docs/first-draft.md](docs/first-draft.md).
+When the documents don't support an answer, the app says so and shows the closest
+sections instead. A wrong answer is worse than none.
 
 ## Run it
 
-You need Docker. To read scanned pages you also need [Ollama](https://ollama.com)
-running on the same computer, with the model named by `READER_MODEL` in `.env`
-(`ollama pull qwen3.5:9b`). Without it, everything else works and scanned pages
-get a warning. You can start Ollama later and press "Try again".
+You need:
+
+- [Docker](https://www.docker.com/products/docker-desktop/), running.
+- [Ollama](https://ollama.com/download), running. It is free and runs the models on
+  your own computer, so no document leaves it and there is no API key to set up.
+- About 13 GB of disk space for the models, and preferably 24 GB of memory. With
+  16 GB it works, but swaps the two big models in and out, which is slower.
 
 ```sh
 ./start.sh
 ```
 
 Then open http://localhost:3000. The first run creates `.env` with new random
-secrets and builds the app.
+secrets, downloads the models that are missing, and builds the app.
+
+| Model | Job | Download |
+| --- | --- | --- |
+| `bge-m3` | finds passages by meaning | 1.2 GB |
+| `qwen3.5:9b` | writes answers, reads scanned pages | 6.6 GB |
+| `llama3.1:8b` | reviews answers | 4.9 GB |
+
+Each one is a setting in `.env`. Changing `SEARCH_MODEL` means uploading the
+documents again, and the new model has to give 1,024 numbers per text.
 
 To stop it, run `docker compose down`. Your data is kept. To erase the data as
 well, run `docker compose down --volumes` and delete `.env`. The passwords in
@@ -38,6 +49,7 @@ npm run dev:worker -w @app/api
 npm run dev -w @app/web
 npm test                         # uses its own database, app_test
 npm run typecheck
+npm run eval -w @app/api         # 30 questions to the real models, see below
 ```
 
 After changing `apps/api/src/db/schema.ts`, run
@@ -60,6 +72,41 @@ After changing `apps/api/src/db/schema.ts`, run
 
 The document page shows the result beside the original PDF.
 
+## How a question is answered
+
+1. **Search.** Postgres finds passages by keyword and by meaning, and the two
+   lists are merged. Only current versions of the user's own documents are
+   searched. If nothing comes close, the answer is "not found", without asking a
+   model.
+2. **Write.** The first model gets the 8 best passages, with every paragraph and
+   table row numbered. It returns short statements, each with the numbers of the
+   rows that prove it.
+3. **Check in code.** Every statement has to cite something that was supplied, and
+   every number in it has to be in the text it cites.
+4. **Review.** A second model, from a different maker, compares each statement
+   with its sources and decides whether the question is answered.
+5. **Recheck once.** If step 3 or 4 finds a problem, the first model gets the
+   objections and one more try, which is checked again.
+6. **Answer or say no.** If they still disagree, the user is told so and sees the
+   closest sections.
+
+A follow-up such as "and in 2025?" is first written out in full, and the page
+shows what was searched for. Questions wait in Postgres like files do, so closing
+the page or restarting the app loses nothing.
+
+## Versions and deletion
+
+- A new version replaces the old one in the same transaction, before it is even
+  read. A question asked in between never gets the old text.
+- If an upload is named like an existing document, the app asks whether it is a
+  new version, because two versions side by side would both be used.
+- Earlier answers stay, marked as based on an older version. They are not used to
+  understand follow-ups. Going back to an old version is the user's choice.
+- Deleting a document deletes every version, the files, the passages, and the text
+  of every answer that quoted it. A database trigger does this, so no code path
+  can forget it. An answer that is being written at that moment is thrown away.
+- Backups are outside the app. If you make any, they keep deleted documents.
+
 ## How each person's data is kept separate
 
 - Every table with user data has a Postgres row-level security rule. A query
@@ -71,15 +118,64 @@ The document page shows the result beside the original PDF.
   accounts or passwords, and the other the reverse. Neither owns the tables, so
   neither can switch the rules off.
 - A test fails if a new table is added without the rule.
-- There is one exception. The worker has to find waiting files without knowing
-  whose they are, so a database function hands it one file at a time and says who
-  owns it. The worker then reads that file as that user.
+- There is one exception. The worker has to find waiting files and questions
+  without knowing whose they are, so a database function hands it one at a time
+  and says who owns it. The worker then works as that user.
+
+## Decisions and trade-offs
+
+- **No answer is shown before it is checked.** So there is no word-by-word typing,
+  and the wait is longer. The page says which step it is at. This is the decision
+  I would defend hardest: a doubtful answer that is already on the screen can't be
+  taken back.
+- **Two local models instead of one large hosted one.** Free and private, but
+  slower and less capable. The checks in code and the review make up for part of
+  that, and mistakes lean towards "no answer". Models from two makers are less
+  likely to make the same mistake.
+- **Tables are read by code, not by a model.** A model can misread a digit without
+  anyone noticing. Code can't, but it can put a value in the wrong column of an
+  unusual layout, so the page shows the original beside it.
+- **One Postgres for everything:** files, search, queues and accounts. One backup,
+  one transaction for a replacement or a deletion, and one place for the rule that
+  keeps users apart. It would need splitting up at a much larger size.
+- **Search compares every passage** instead of using an approximate index. With at
+  most 50 documents per person it is fast enough, and it misses nothing.
+- **A separate ranking model was dropped.** Search already finds the right passage
+  for every test question that has one.
+- **Questions are answered one at a time**, and each person can have three waiting,
+  because everyone shares one computer's models.
+
+## Not built, and why
+
+- **Entering a model's address and key in the app.** First on the list for later.
+  Keys would have to be stored encrypted, and addresses checked so that the server
+  can't be pointed at private systems.
+- **A hosted copy.** It would need a paid server that can run these models.
+- **Sharing documents or teams.** It weakens "nobody else ever sees them" and
+  needs its own design.
+- **Choosing which documents a question is about.** Search supports it, the screen
+  does not yet. Naming the document in the question works.
+- **Calculations** such as totals. The models are told not to calculate, because
+  the result would have no source to show.
+- **Spreadsheets, slides, and email verification or password reset.**
+
+## Biggest risks
+
+1. **Both models agree on something wrong.** The code checks catch made-up numbers,
+   not a right number for the wrong thing. The source beside each sentence is the
+   last defence.
+2. **A document tries to give the models orders.** They are told that sources are
+   only material to read, they can't do anything but return text, and the text is
+   shown as plain text. A document can still try to influence answers about itself.
+3. **A table is read wrongly**, above all one without borders or in a scan.
+4. **Speed on a small computer**, where a question can take minutes.
 
 ## Known limits
 
 - A table without borders can end up with a value in the wrong column if its
   layout is unusual. That is why the document page shows both versions.
-- Headers that span several columns are attached to the first of them only.
+- In tables without borders, a header above several columns is attached to the
+  first of them only.
 - There is no email verification or password reset. Both need an email provider.
 - Sign-in is limited to 10 failed attempts per account in 15 minutes. Someone
   could use this to lock a person out for that long.

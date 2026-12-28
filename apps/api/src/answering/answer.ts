@@ -35,6 +35,7 @@ const DATA_RULE =
 
 const WRITER_RULES = `You answer questions using only the numbered sources you are given.
 - Use nothing else: no general knowledge, no guesses, no calculations.
+- First write in "notes", in one or two sentences, which sources mention what the question is about and what they say. Names can be in another order there, such as "SMITH, JANE" for Jane Smith, and tables and lists use short labels, such as "AMOUNT".
 - Each statement is one short, complete sentence, with the numbers of the sources that prove it.
 - Copy numbers, names, dates and units exactly as the source writes them.
 - Check that the source is about the same thing as the question: the same person, place, year and unit.
@@ -54,6 +55,8 @@ Do not use general knowledge. ${DATA_RULE}`;
 
 const draftSchema = z.object({
   // In this order, so that the model looks for the facts before it decides.
+  // Without the notes it often gives up while the right row is in front of it.
+  notes: z.string(),
   statements: z.array(z.object({ sources: z.array(z.number().int()), text: z.string() })),
   found: z.boolean(),
 });

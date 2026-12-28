@@ -70,7 +70,7 @@ function scripted(...replies: [who: "writer" | "reviewer", reply: unknown][]) {
   return { models, asked, left: replies };
 }
 
-const draft = (text: string, ...sources: number[]) => ({ found: true, statements: [{ text, sources }] });
+const draft = (text: string, ...sources: number[]) => ({ notes: "", found: true, statements: [{ text, sources }] });
 const review = (supported: boolean, yes = true) => ({
   statements: [{ statement: 1, reason: "It names the wrong region.", supported }],
   answersQuestion: { reason: "It is about something else.", yes },
@@ -113,7 +113,7 @@ describe("two models", () => {
   });
 
   test("a true statement that does not answer the question is not accepted", async () => {
-    const { models } = scripted(["writer", right], ["reviewer", review(true, false)], ["writer", { found: false, statements: [] }]);
+    const { models } = scripted(["writer", right], ["reviewer", review(true, false)], ["writer", { notes: "", found: false, statements: [] }]);
     expect(await ask(models)).toMatchObject({ kind: "no-answer" });
   });
 

@@ -1,5 +1,6 @@
 import type { Block } from "./blocks.js";
 import { commonSize, isTabular, layoutBlocks, tableBlock, toLines, type TextItem } from "./layout.js";
+import { isNumeric } from "./passages.js";
 
 /** A straight line drawn on the page: horizontal if y0 equals y1, else vertical. */
 export interface Rule {
@@ -184,7 +185,24 @@ function readGrid(grid: Grid, items: TextItem[]): string[][] | undefined {
       else if (texts.some(Boolean)) rows.push({ cells, texts });
     }
   }
-  return joinNarrowColumns(rows.map((row) => row.texts), xs);
+  return joinNarrowColumns(repeatGroupHeaders(rows), xs);
+}
+
+/**
+ * A header merged over several columns, such as "Capital" above "Health" and
+ * "Welfare", repeats above each of them. Otherwise a column would not say which
+ * group it belongs to, and two groups often have columns with the same names.
+ */
+function repeatGroupHeaders(rows: { cells: number[]; texts: string[] }[]) {
+  const firstData = rows.findIndex((row) => row.texts.some(isNumeric));
+  return rows.map(({ cells, texts }, r) => {
+    const below = rows[r + 1];
+    if (r >= firstData - 1 || !below || texts.filter(Boolean).length < 2) return texts;
+    return texts.map((text, c) => {
+      const isSpanned = below.texts[c] && below.cells[c] !== cells[c];
+      return text || (isSpanned ? texts[cells.indexOf(cells[c]!)]! : "");
+    });
+  });
 }
 
 /** Double borders leave narrow columns, and text can sit on either side of them. */
@@ -193,7 +211,7 @@ function joinNarrowColumns(rows: string[][], xs: number[]) {
   columns = columns.filter((column) => column.texts.some(Boolean));
   for (let c = 0; c + 1 < columns.length; ) {
     const [a, b] = [columns[c]!, columns[c + 1]!];
-    const joinable = Math.min(a.width, b.width) < NARROW && !a.texts.some((text, r) => text && b.texts[r]);
+    const joinable = Math.min(a.width, b.width) < NARROW && !a.texts.some((text, r) => text && b.texts[r] && text !== b.texts[r]);
     if (!joinable) c++;
     else columns.splice(c, 2, { width: a.width + b.width, texts: a.texts.map((text, r) => text || b.texts[r]!) });
   }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts everything: database, migrations, API and web app.
+# Starts everything: local models, database, API, worker and web app.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -28,5 +28,42 @@ if [ ! -f .env ]; then
   echo "Created .env with new random secrets."
 fi
 
+# An older .env can lack a newer setting, so the example fills in.
+setting() { awk -v name="$1" 'index($0, name "=") == 1 { print substr($0, length(name) + 2); exit }' .env .env.example; }
+
+# The models run in Ollama on this computer, outside Docker, so that they can use
+# its graphics chip. Another address in .env is taken to be looked after already.
+ollama_url=$(setting OLLAMA_URL)
+if [ "$ollama_url" = "http://host.docker.internal:11434" ]; then
+  if ! command -v ollama >/dev/null; then
+    echo "This app needs Ollama, which runs the models. It is free: https://ollama.com/download" >&2
+    echo "Install and open it, then run ./start.sh again." >&2
+    exit 1
+  fi
+  if ! installed=$(ollama list 2>/dev/null); then
+    echo "Ollama is not running. Open it, then run ./start.sh again." >&2
+    exit 1
+  fi
+  missing=()
+  for name in SEARCH_MODEL WRITER_MODEL REVIEWER_MODEL READER_MODEL; do
+    model=$(setting "$name")
+    case "$model" in *:*) ;; *) model="$model:latest" ;; esac
+    if ! awk '{ print $1 }' <<<"$installed" | grep -qxF "$model" && [[ " ${missing[*]-} " != *" $model "* ]]; then
+      missing+=("$model")
+    fi
+  done
+  if [ ${#missing[@]} -gt 0 ]; then
+    echo "Downloading the models: ${missing[*]}"
+    echo "This happens once. All of the usual ones together are about 13 GB. Press Ctrl+C to stop, and run this again to carry on."
+    for model in "${missing[@]}"; do ollama pull "$model"; done
+  fi
+fi
+
 docker compose up --build --detach --wait
-echo "Ready: $(grep '^APP_URL=' .env | cut -d= -f2-)"
+
+if ! docker compose exec -T worker node -e \
+  "fetch(process.env.OLLAMA_URL + '/api/version').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; then
+  echo "Warning: the app can't reach Ollama at $ollama_url, so it can't read documents or answer." >&2
+  echo "On Linux, start Ollama with OLLAMA_HOST=0.0.0.0 so that Docker can reach it." >&2
+fi
+echo "Ready: $(setting APP_URL)"

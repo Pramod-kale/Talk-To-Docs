@@ -38,16 +38,18 @@ const WRITER_RULES = `You answer questions using only the numbered sources you a
 - First write in "notes", in one or two sentences, which sources mention what the question is about and what they say. Names can be in another order there, such as "SMITH, JANE" for Jane Smith, and tables and lists use short labels, such as "AMOUNT".
 - Each statement is one short, complete sentence, with the numbers of the sources that prove it.
 - Copy numbers, names, dates and units exactly as the source writes them.
+- An amount from a table needs its unit. If the table's title or a column name gives one, such as "in 000" or "$ million", add it in those words and cite that source too.
 - Check that the source is about the same thing as the question: the same person, place, year and unit.
 - If the sources disagree with each other, say what each one says.
 - The question may use other words than the sources. That is fine as long as it means the same thing.
-- Then set "found" to true if the statements answer the question.
-- If the sources do not answer the question, leave "statements" empty and set "found" to false. This is a good answer. A wrong answer is far worse than none.
+- If any source gives the answer, write the statements and set "found" to true. Somebody else checks them against the sources afterwards.
+- If no source gives it, or only for another person, place, year or thing, leave "statements" empty and set "found" to false. Never fill the gap yourself.
 - Answer in the language of the question.
 ${DATA_RULE}`;
 
 const REVIEWER_RULES = `You check an answer that somebody else wrote. For each statement, compare it with the sources it cites.
 - A statement is supported only if those sources say the same thing, about the same subject, year, place and unit.
+- Compare the statement with its sources, not with the words of the question. Other words with the same meaning are fine.
 - It is not supported if it adds anything, or mixes up two rows, columns or people.
 - Then decide whether the statements together answer the question that was asked.
 - Give each reason in one short sentence.

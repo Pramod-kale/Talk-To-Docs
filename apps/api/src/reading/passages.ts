@@ -3,7 +3,8 @@ import type { Block } from "./blocks.js";
 /** The smallest unit an answer can cite. */
 export type Piece =
   | { page: number; text: string }
-  | { page: number; header: string[]; rows: string[][] };
+  /** Every part of a long table keeps the title, which often says the unit. */
+  | { page: number; title?: string; header: string[]; rows: string[][] };
 
 export interface Passage {
   position: number;
@@ -49,16 +50,18 @@ export function buildPassages(pages: PageBlocks[]): Passage[] {
     current.length += length;
   };
 
-  let openTable: { header: string[]; columns: number; page: number } | undefined;
+  let openTable: { title?: string; header: string[]; columns: number; page: number } | undefined;
   for (const page of withoutRunningHeaders(pages)) {
     page.blocks.forEach((block, i) => {
       if (block.type === "table") {
         const columns = block.rows[0]!.length;
         const continues = i === 0 && openTable?.columns === columns && openTable.page === page.number - 1;
-        const { title, header, rows } = splitHeader(block.rows, continues ? openTable!.header : undefined);
-        if (title) add({ page: page.number, text: title });
-        for (const part of splitRows(header, rows)) add({ page: page.number, header, rows: part });
-        openTable = { header, columns, page: page.number };
+        const { title = continues ? openTable!.title : undefined, header, rows } = splitHeader(
+          block.rows,
+          continues ? openTable!.header : undefined,
+        );
+        for (const part of splitRows(header, rows)) add({ page: page.number, title, header, rows: part });
+        openTable = { title, header, columns, page: page.number };
         return;
       }
       if (block.type === "heading") {
@@ -76,15 +79,14 @@ export function buildPassages(pages: PageBlocks[]): Passage[] {
 /** Text of a piece for search and for the models. Every cell carries its column name. */
 export function pieceText(piece: Piece): string {
   if ("text" in piece) return piece.text;
-  return piece.rows
-    .map((row) =>
-      row
-        .map((cell, c) => (cell && piece.header[c] ? `${piece.header[c]}: ${cell}` : cell))
-        .filter(Boolean)
-        .join("; "),
-    )
-    .join("\n");
+  return [...(piece.title ? [piece.title] : []), ...piece.rows.map((row) => rowText(piece.header, row))].join("\n");
 }
+
+export const rowText = (header: string[], row: string[]) =>
+  row
+    .map((cell, c) => (cell && header[c] ? `${header[c]}: ${cell}` : cell))
+    .filter(Boolean)
+    .join("; ");
 
 /** Years head columns far more often than they fill them: "2024", "FY 2024", "2023-24". */
 const isYear = (cell: string) => /^(?:FY\s?)?(?:19|20)\d\d(?:\s?[-–/]\s?\d{2,4})?$/i.test(cell);
@@ -137,7 +139,7 @@ function splitRows(header: string[], rows: string[][]) {
   const parts: string[][][] = [];
   let length = 0;
   for (const row of rows) {
-    const size = pieceText({ page: 0, header, rows: [row] }).length;
+    const size = rowText(header, row).length;
     if (parts.length === 0 || length + size > TARGET) {
       parts.push([]);
       length = 0;

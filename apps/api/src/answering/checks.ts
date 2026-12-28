@@ -29,7 +29,7 @@ export function checkStatements(statements: Statement[], evidence: Evidence[]): 
     if (cited.length === 0) return problem("It cites no source.");
     if (cited.some((e) => !e)) return problem("It cites a source that does not exist.");
     const known = new Set(
-      cited.flatMap((e) => numbersIn([e!.text, e!.passage.section, e!.passage.documentName].filter(Boolean).join(" "))),
+      cited.flatMap((e) => numbersIn([e!.text, e!.title, e!.passage.section, e!.passage.documentName].filter(Boolean).join(" "))),
     );
     const unknown = numbersIn(statement.text).filter((n) => !known.has(n));
     return unknown.length

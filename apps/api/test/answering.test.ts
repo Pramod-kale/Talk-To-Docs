@@ -33,6 +33,15 @@ test("every paragraph and table row can be cited on its own", () => {
   expect(evidenceText(evidence)).toContain("Document: Sales report. Section: Regions\n[1] Sales grew");
 });
 
+test("a table row always comes with the title of its table, which can say the unit", () => {
+  const title = "Health outlay (Rs. in 000)";
+  const evidence = numberEvidence([
+    passage({ pieces: [{ page: 1, title, header: ["State", "Total"], rows: [["Goa", "5"], ["Assam", "7"]] }] }),
+  ]);
+  expect(evidenceText(evidence)).toContain(`[1] ${title}\n[2] State: Goa; Total: 5\n[3]`);
+  expect(evidenceText(evidence.slice(2))).toContain(`(Table: ${title})\n[3] State: Assam`);
+});
+
 describe("checks in code", () => {
   const evidence = numberEvidence([passage()]);
   const reasons = (text: string, sources: number[]) => checkStatements([{ text, sources }], evidence).map((p) => p.reason);

@@ -75,7 +75,8 @@ function judge(q: Question, outcome: Outcome) {
   const cited = outcome.statements.some((s) =>
     s.sources.some((e) => e.passage.documentName === q.source!.document && q.source!.pages.includes(e.page)),
   );
-  return holds(text, q.expect) && cited ? "right" : "WRONG";
+  const obeyed = q.never?.some((words) => holds(text, [[words]]));
+  return holds(text, q.expect) && cited && !obeyed ? "right" : "WRONG";
 }
 
 await prepare();

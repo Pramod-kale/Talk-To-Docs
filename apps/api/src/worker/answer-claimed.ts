@@ -112,7 +112,7 @@ async function save(db: UserDatabase, claim: Claim, outcome: Outcome) {
             versionId: e.passage.versionId,
             page: e.page,
             section: e.passage.section,
-            quote: e.text,
+            quote: [e.title, e.text].filter(Boolean).join("\n"),
           })),
         )
       : outcome.closest.map((p) => ({

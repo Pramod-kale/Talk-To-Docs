@@ -49,7 +49,7 @@ npm run dev:worker -w @app/api
 npm run dev -w @app/web
 npm test                         # uses its own database, app_test
 npm run typecheck
-npm run eval -w @app/api         # 30 questions to the real models, see below
+npm run eval -w @app/api         # 32 questions to the real models, see below
 ```
 
 After changing `apps/api/src/db/schema.ts`, run

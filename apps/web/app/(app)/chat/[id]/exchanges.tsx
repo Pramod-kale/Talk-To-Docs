@@ -179,10 +179,13 @@ function SourcePanel({ citation, onClose }: { citation: Citation; onClose: () =>
 
 /** Table rows are stored as "Column: value; Column: value", so show those line by line. */
 function Quote({ text }: { text: string }) {
-  const cells = text.split("; ");
+  const lines = text.split("\n").map((line) => {
+    const cells = line.split("; ");
+    return cells.length > 2 && cells.every((cell) => cell.length < 120) ? cells.join("\n") : line;
+  });
   return (
     <blockquote className="my-3 border-l-2 border-accent pl-3 break-words whitespace-pre-wrap">
-      {cells.length > 2 && cells.every((cell) => cell.length < 120) ? cells.join("\n") : text}
+      {lines.join("\n")}
     </blockquote>
   );
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { QuestionForm } from "@/components/question-form";
 import { api } from "@/lib/api";
-import type { ConversationSummary } from "@/lib/conversations";
+import { type ConversationSummary, missingFrom } from "@/lib/conversations";
 import type { DocumentSummary } from "@/lib/documents";
 
 export const metadata: Metadata = { title: "Chat" };
@@ -25,6 +25,7 @@ export default async function ChatPage() {
             Answers come only from your {ready === 1 ? "document" : `${ready} documents`}, and show where each sentence
             comes from.
           </p>
+          <p className="mt-1 text-sm break-words text-danger">{missingFrom(documents)}</p>
         </>
       ) : (
         <section className="rounded-lg border border-line bg-card p-4">

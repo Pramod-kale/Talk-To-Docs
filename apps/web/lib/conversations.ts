@@ -51,3 +51,13 @@ export const progressText: Partial<Record<Question["status"], string>> = {
 export const isWorking = (question: Question) => question.status in progressText;
 
 export const placeOf = (c: Citation) => `${c.documentName}, ${c.kind === "pdf" ? "page" : "part"} ${c.page}`;
+
+export const isOutdated = (question: Question) => question.citations.some((c) => !c.isCurrent);
+
+/** Says which documents the answers can't use yet. */
+export function missingFrom(documents: DocumentSummary[]) {
+  const names = documents.filter((d) => d.status !== "ready").map((d) => `“${d.name}”`);
+  if (names.length === 0) return undefined;
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names;
+  return `${new Intl.ListFormat("en").format(shown)} ${names.length === 1 ? "is" : "are"} not ready, so answers don't use ${names.length === 1 ? "it" : "them"} yet.`;
+}

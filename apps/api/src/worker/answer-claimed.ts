@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt, notExists } from "drizzle-orm";
 import { answerQuestion, type Models, type Outcome } from "../answering/answer.js";
 import { completeQuestion } from "../answering/follow-up.js";
 import { type Embed, searchPassages } from "../answering/search.js";
@@ -17,7 +17,19 @@ export async function answerClaimed(db: UserDatabase, models: Models & { embed: 
   try {
     const { question, earlier } = await load(db, claim);
     const full = await completeQuestion(models, earlier, question);
-    if (full !== question) await update(db, claim, { searchedFor: full });
+    if (full !== question) {
+      // The rewritten question can hold words from earlier answers. If one of
+      // those was cleared in the meantime, this fails and is tried again.
+      await db.asUser(claim.userId, async (tx) => {
+        const kept = await tx
+          .select({ id: questions.id })
+          .from(questions)
+          .where(and(inArray(questions.id, earlier.map((e) => e.id)), eq(questions.status, "answered")))
+          .for("share");
+        if (kept.length < earlier.length) throw new Error("An earlier answer was removed while it was being used");
+        await tx.update(questions).set({ searchedFor: full }).where(stillOurs(claim));
+      });
+    }
     const passages = await searchPassages(db, models.embed, claim.userId, full);
     const outcome = await answerQuestion(models, full, passages, (status) => {
       // Only for showing progress, so the answer doesn't wait for it.
@@ -64,7 +76,7 @@ function load(db: UserDatabase, claim: Claim) {
     const [row] = await tx.select().from(questions).where(stillOurs(claim));
     if (!row) throw new LostClaimError();
     const earlier = await tx
-      .select({ question: questions.text, statements: questions.statements })
+      .select({ id: questions.id, question: questions.text, statements: questions.statements })
       .from(questions)
       .where(
         and(
@@ -72,13 +84,21 @@ function load(db: UserDatabase, claim: Claim) {
           lt(questions.createdAt, row.createdAt),
           eq(questions.status, "answered"),
           isNotNull(questions.statements),
+          // An answer from a replaced version would bring old facts back in.
+          notExists(
+            tx
+              .select({ id: citations.id })
+              .from(citations)
+              .innerJoin(documentVersions, eq(documentVersions.id, citations.versionId))
+              .where(and(eq(citations.questionId, questions.id), eq(documentVersions.isCurrent, false))),
+          ),
         ),
       )
       .orderBy(desc(questions.createdAt))
       .limit(EARLIER);
     return {
       question: row.text,
-      earlier: earlier.reverse().map((e) => ({ question: e.question, answer: e.statements!.join(" ") })),
+      earlier: earlier.reverse().map((e) => ({ id: e.id, question: e.question, answer: e.statements!.join(" ") })),
     };
   });
 }

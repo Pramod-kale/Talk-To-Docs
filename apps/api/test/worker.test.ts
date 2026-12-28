@@ -25,7 +25,7 @@ let count = 0;
 const typed = (text: string) => ({ texts: [{ x: 50, y: 50 + ++count / 100, text }] });
 
 async function upload(data: Buffer) {
-  const res = await ana.agent.post("/api/documents").attach("file", data, "file.pdf");
+  const res = await ana.agent.post("/api/documents?separate=true").attach("file", data, "file.pdf");
   expect(res.status, res.text).toBe(201);
   const id = res.body.document.id as string;
   const { rows } = await admin.query("select id from document_versions where document_id = $1", [id]);

@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, countDistinct, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import type { UserDatabase, UserTransaction } from "../db/client.js";
-import { documents, documentVersions, type FileKind, pages, passages, versionFiles } from "../db/schema.js";
+import { citations, documents, documentVersions, type FileKind, pages, passages, versionFiles } from "../db/schema.js";
 import { NotFoundError, UserError } from "../errors.js";
 import { idFrom } from "./ids.js";
-import { receiveFile, saveUpload } from "./upload.js";
+import { addDocument, receiveFile, replaceDocument, restoreVersion } from "./upload.js";
 
 const documentFields = {
   id: documents.id,
@@ -34,12 +34,19 @@ const contentTypes: Record<FileKind, string> = {
   text: "text/plain; charset=utf-8",
 };
 
-/** Someone else's document looks exactly like one that doesn't exist. */
-async function findCurrent(tx: UserTransaction, id: unknown) {
+function numberFrom(value: unknown): number {
+  const number = z.coerce.number().int().positive().max(100_000).safeParse(value);
+  if (!number.success) throw new NotFoundError();
+  return number.data;
+}
+
+/** The current version, or an earlier one by its number. Someone else's looks exactly like one that doesn't exist. */
+async function findVersion(tx: UserTransaction, id: unknown, number?: unknown) {
+  const wanted = number === undefined ? eq(documentVersions.isCurrent, true) : eq(documentVersions.number, numberFrom(number));
   const [version] = await tx
     .select()
     .from(documentVersions)
-    .where(and(eq(documentVersions.documentId, idFrom(id)), eq(documentVersions.isCurrent, true)));
+    .where(and(eq(documentVersions.documentId, idFrom(id)), wanted));
   if (!version) throw new NotFoundError();
   return version;
 }
@@ -60,21 +67,51 @@ export function documentRoutes(db: UserDatabase) {
   });
 
   router.post("/", receiveFile, async (req, res) => {
-    const document = await saveUpload(db, res.locals.userId, req.file!);
+    const document = await addDocument(db, res.locals.userId, req.file!, req.query.separate === "true");
     res.status(201).json({ document });
+  });
+
+  router.post("/:id/versions", receiveFile, async (req, res) => {
+    const document = await replaceDocument(db, res.locals.userId, idFrom(req.params.id), req.file!);
+    res.status(201).json({ document });
+  });
+
+  router.post("/:id/versions/:versionId/restore", async (req, res) => {
+    await restoreVersion(db, res.locals.userId, idFrom(req.params.id), idFrom(req.params.versionId));
+    res.json({ ok: true });
   });
 
   router.get("/:id", async (req, res) => {
     const id = idFrom(req.params.id);
-    const [row] = await db.asUser(res.locals.userId, (tx) =>
-      tx
+    const result = await db.asUser(res.locals.userId, async (tx) => {
+      const [document] = await tx
         .select(documentFields)
         .from(documents)
         .innerJoin(documentVersions, currentVersion)
-        .where(eq(documents.id, id)),
-    );
-    if (!row) throw new NotFoundError();
-    res.json({ document: row });
+        .where(eq(documents.id, id));
+      const versions = await tx
+        .select({
+          id: documentVersions.id,
+          number: documentVersions.number,
+          fileName: documentVersions.fileName,
+          kind: documentVersions.kind,
+          status: documentVersions.status,
+          pageCount: documentVersions.pageCount,
+          isCurrent: documentVersions.isCurrent,
+          createdAt: documentVersions.createdAt,
+        })
+        .from(documentVersions)
+        .where(eq(documentVersions.documentId, id))
+        .orderBy(desc(documentVersions.number));
+      const [answers] = await tx
+        .select({ count: countDistinct(citations.questionId) })
+        .from(citations)
+        .innerJoin(documentVersions, eq(documentVersions.id, citations.versionId))
+        .where(eq(documentVersions.documentId, id));
+      return document && { document, versions, answerCount: answers!.count };
+    });
+    if (!result) throw new NotFoundError();
+    res.json(result);
   });
 
   // Files, pages and passages go with it, through the foreign keys.
@@ -90,7 +127,7 @@ export function documentRoutes(db: UserDatabase) {
   /** Reads a failed file again, or only the pages that had problems. */
   router.post("/:id/retry", async (req, res) => {
     await db.asUser(res.locals.userId, async (tx) => {
-      const version = await findCurrent(tx, req.params.id);
+      const version = await findVersion(tx, req.params.id);
       if (version.status === "queued" || version.status === "reading") {
         throw new UserError(409, "This file is already being read.");
       }
@@ -112,7 +149,7 @@ export function documentRoutes(db: UserDatabase) {
 
   router.get("/:id/file", async (req, res) => {
     const file = await db.asUser(res.locals.userId, async (tx) => {
-      const version = await findCurrent(tx, req.params.id);
+      const version = await findVersion(tx, req.params.id, req.query.version);
       const [stored] = await tx.select().from(versionFiles).where(eq(versionFiles.versionId, version.id));
       return stored && { ...version, data: stored.data };
     });
@@ -127,14 +164,13 @@ export function documentRoutes(db: UserDatabase) {
 
   /** What the app read, so the user can compare it with the original. */
   router.get("/:id/pages/:number", async (req, res) => {
-    const number = z.coerce.number().int().positive().max(100_000).safeParse(req.params.number);
-    if (!number.success) throw new NotFoundError();
+    const number = numberFrom(req.params.number);
     const result = await db.asUser(res.locals.userId, async (tx) => {
-      const version = await findCurrent(tx, req.params.id);
+      const version = await findVersion(tx, req.params.id, req.query.version);
       const [page] = await tx
         .select({ number: pages.number, source: pages.source, blocks: pages.blocks, warning: pages.warning })
         .from(pages)
-        .where(and(eq(pages.versionId, version.id), eq(pages.number, number.data)));
+        .where(and(eq(pages.versionId, version.id), eq(pages.number, number)));
       const warnings = await tx
         .select({ number: pages.number })
         .from(pages)

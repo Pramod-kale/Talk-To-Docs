@@ -3,9 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FormError } from "@/components/field";
-import { errorFrom } from "@/lib/documents";
+import { countOf, errorFrom } from "@/lib/documents";
 
-export function DocumentActions({ id, name, canRetry }: { id: string; name: string; canRetry: boolean }) {
+interface Props {
+  id: string;
+  name: string;
+  answerCount: number;
+  canRetry: boolean;
+}
+
+export function DocumentActions({ id, name, answerCount, canRetry }: Props) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,7 +38,8 @@ export function DocumentActions({ id, name, canRetry }: { id: string; name: stri
       {confirming ? (
         <section aria-label="Confirm deleting" className="rounded-lg border border-line bg-card p-4">
           <p className="mb-3 break-words">
-            Delete “{name}”? The file and everything taken from it are removed. It can&apos;t be undone.
+            Delete “{name}”? Every version of the file and everything taken from it are removed
+            {answerCount > 0 && `, with ${countOf(answerCount, "answer")} that used it`}. It can&apos;t be undone.
           </p>
           <div className="flex flex-wrap gap-3">
             <button onClick={remove} className="button-danger" disabled={busy}>

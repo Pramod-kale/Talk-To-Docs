@@ -3,15 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useRef, useState } from "react";
-import { errorFrom } from "@/lib/documents";
+import { ACCEPTED_FILES, MAX_MB, uploadFile, type UploadProblem } from "@/lib/documents";
 
-interface Problem {
-  fileName: string;
-  message: string;
-  documentId?: string;
+interface Problem extends UploadProblem {
+  file: File;
 }
-
-const MAX_MB = 25;
 
 export function UploadArea() {
   const router = useRouter();
@@ -25,12 +21,23 @@ export function UploadArea() {
     setProblems([]);
     for (const [i, file] of files.entries()) {
       setUploading(files.length > 1 ? `${file.name} (${i + 1} of ${files.length})` : file.name);
-      const problem = await send(file);
-      if (problem) setProblems((all) => [...all, problem]);
-      else router.refresh();
+      await send("/api/documents", file);
     }
     setUploading(undefined);
     if (input.current) input.current.value = "";
+  }
+
+  async function send(path: string, file: File) {
+    const problem = await uploadFile(path, file);
+    if (problem) setProblems((all) => [...all, { ...problem, file }]);
+    else router.refresh();
+  }
+
+  async function answer(problem: Problem, path: string) {
+    setProblems((all) => all.filter((p) => p !== problem));
+    setUploading(problem.file.name);
+    await send(path, problem.file);
+    setUploading(undefined);
   }
 
   function drop(event: DragEvent) {
@@ -57,7 +64,7 @@ export function UploadArea() {
           id="files"
           type="file"
           multiple
-          accept=".pdf,.docx,.txt,.md,.markdown"
+          accept={ACCEPTED_FILES}
           disabled={Boolean(uploading)}
           onChange={(event) => upload([...(event.target.files ?? [])])}
           className="peer sr-only"
@@ -76,29 +83,42 @@ export function UploadArea() {
         {uploading && `Uploading ${uploading}…`}
       </p>
       <div role="alert">
-        {problems.map((problem) => (
-          <p key={problem.fileName} className="mt-3 break-words text-danger">
-            <span className="font-medium">{problem.fileName}:</span> {problem.message}{" "}
-            {problem.documentId && (
-              <Link href={`/documents/${problem.documentId}`} className="underline">
-                Open it
-              </Link>
-            )}
-          </p>
-        ))}
+        {problems.map((problem) =>
+          problem.newVersionOf ? (
+            <div key={problem.file.name} className="mt-3 rounded-lg border border-line bg-card p-4">
+              <p className="break-words">
+                <span className="font-medium">{problem.file.name}:</span> {problem.message} If it is, answers stop using
+                the old version now.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-3">
+                <button
+                  onClick={() => answer(problem, `/api/documents/${problem.newVersionOf}/versions`)}
+                  disabled={Boolean(uploading)}
+                  className="button-primary"
+                >
+                  Yes, replace it
+                </button>
+                <button
+                  onClick={() => answer(problem, "/api/documents?separate=true")}
+                  disabled={Boolean(uploading)}
+                  className="button-plain"
+                >
+                  No, keep both
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p key={problem.file.name} className="mt-3 break-words text-danger">
+              <span className="font-medium">{problem.file.name}:</span> {problem.message}{" "}
+              {problem.documentId && (
+                <Link href={`/documents/${problem.documentId}`} className="underline">
+                  Open it
+                </Link>
+              )}
+            </p>
+          ),
+        )}
       </div>
     </section>
   );
-}
-
-async function send(file: File): Promise<Problem | undefined> {
-  const fail = (message: string, documentId?: string) => ({ fileName: file.name, message, documentId });
-  if (file.size > MAX_MB * 1024 * 1024) return fail(`This file is larger than ${MAX_MB} MB.`);
-  const body = new FormData();
-  body.append("file", file);
-  const res = await fetch("/api/documents", { method: "POST", body }).catch(() => undefined);
-  if (res?.ok) return undefined;
-  if (res?.status === 401) return fail("Your session has ended. Sign in again.");
-  const documentId = res?.status === 409 ? (await res.clone().json()).documentId : undefined;
-  return fail(await errorFrom(res, "The upload did not go through. Please try again."), documentId);
 }

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { QuestionForm } from "@/components/question-form";
 import { api } from "@/lib/api";
-import { isWorking, type Question } from "@/lib/conversations";
+import { isWorking, missingFrom, type Question } from "@/lib/conversations";
+import type { DocumentSummary } from "@/lib/documents";
 import { DeleteConversation } from "./delete-conversation";
 import { Exchanges } from "./exchanges";
 
@@ -11,7 +12,10 @@ export const metadata: Metadata = { title: "Chat" };
 
 export default async function ConversationPage({ params }: PageProps<"/chat/[id]">) {
   const { id } = await params;
-  const { questions } = await api<{ questions: Question[] }>(`/conversations/${encodeURIComponent(id)}`);
+  const [{ questions }, { documents }] = await Promise.all([
+    api<{ questions: Question[] }>(`/conversations/${encodeURIComponent(id)}`),
+    api<{ documents: DocumentSummary[] }>("/documents"),
+  ]);
   const working = questions.some(isWorking);
   return (
     <>
@@ -28,6 +32,7 @@ export default async function ConversationPage({ params }: PageProps<"/chat/[id]
       <Exchanges conversationId={id} questions={questions} />
       <div className="mt-8 border-t border-line pt-6">
         <QuestionForm conversationId={id} disabled={working} />
+        <p className="mt-3 text-sm break-words text-danger">{missingFrom(documents)}</p>
       </div>
     </>
   );

@@ -2,44 +2,62 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { api } from "@/lib/api";
-import { countOf, type DocumentSummary, isWaiting, type PageContents, pageWord, statusText } from "@/lib/documents";
+import { countOf, type DocumentDetail, type DocumentVersion, isWaiting, type PageContents, pageWord, statusText } from "@/lib/documents";
 import { DocumentActions } from "./actions";
 import { PageBlocks } from "./page-blocks";
+import { NewVersion, Versions } from "./versions";
 
 export const metadata: Metadata = { title: "Document" };
 
 export default async function DocumentPage({ params, searchParams }: PageProps<"/documents/[id]">) {
   const { id } = await params;
-  const { document: doc } = await api<{ document: DocumentSummary }>(`/documents/${encodeURIComponent(id)}`);
-  const wanted = Number((await searchParams).page) || 1;
-  const number = Math.min(Math.max(Math.trunc(wanted), 1), Math.max(doc.pageCount ?? 1, 1));
+  const { document: doc, versions, answerCount } = await api<DocumentDetail>(`/documents/${encodeURIComponent(id)}`);
+  const query = await searchParams;
+  const shown = versions.find((v) => v.number === Number(query.version)) ?? versions.find((v) => v.isCurrent)!;
+  const number = Math.min(Math.max(Math.trunc(Number(query.page) || 1), 1), Math.max(shown.pageCount ?? 1, 1));
 
   return (
     <>
       <AutoRefresh active={isWaiting(doc)} />
       <h1 className="text-2xl font-semibold break-words">{doc.name}</h1>
       <p role="status" className={`mt-1 mb-4 ${doc.status === "failed" ? "text-danger" : "text-quiet"}`}>
+        {versions.length > 1 && `Version ${doc.version}. `}
         {statusText(doc)}
         {doc.error && `. ${doc.error}`}
       </p>
-      <DocumentActions id={doc.id} name={doc.name} canRetry={doc.status === "failed" || (doc.status === "ready" && doc.warningCount > 0)} />
-      {doc.status === "ready" && <Contents doc={doc} number={number} />}
+      <div className="space-y-3">
+        <DocumentActions
+          id={doc.id}
+          name={doc.name}
+          answerCount={answerCount}
+          canRetry={doc.status === "failed" || (doc.status === "ready" && doc.warningCount > 0)}
+        />
+        <NewVersion id={doc.id} />
+      </div>
+      {versions.length > 1 && <Versions documentId={doc.id} versions={versions} shown={shown.number} />}
+      {shown.status === "ready" && <Contents id={doc.id} doc={shown} number={number} />}
     </>
   );
 }
 
-async function Contents({ doc, number }: { doc: DocumentSummary; number: number }) {
-  const { page, pagesWithWarnings } = await api<PageContents>(`/documents/${doc.id}/pages/${number}`);
+async function Contents({ id, doc, number }: { id: string; doc: DocumentVersion; number: number }) {
+  const version = doc.isCurrent ? "" : `version=${doc.number}`;
+  const { page, pagesWithWarnings } = await api<PageContents>(`/documents/${id}/pages/${number}?${version}`);
   const word = pageWord(doc);
-  const link = (n: number) => `/documents/${doc.id}?page=${n}`;
+  const link = (n: number) => `/documents/${id}?${version && `${version}&`}page=${n}`;
   return (
     <section aria-labelledby="contents-heading" className="mt-8">
       <h2 id="contents-heading" className="text-lg font-medium">
-        What the app read
+        What the app read{!doc.isCurrent && ` in version ${doc.number}`}
       </h2>
-      <p className="mt-1 mb-4 text-quiet">
-        Answers are built from this text{doc.kind === "pdf" && ", so compare it with the original if a number matters"}.
-      </p>
+      {doc.isCurrent ? (
+        <p className="mt-1 mb-4 text-quiet">
+          Answers are built from this text{doc.kind === "pdf" && ", so compare it with the original if a number matters"}
+          .
+        </p>
+      ) : (
+        <p className="mt-1 mb-4 text-danger">This version has been replaced, so answers don&apos;t use it.</p>
+      )}
       {pagesWithWarnings.length > 0 && (
         <p className="mb-4">
           {countOf(pagesWithWarnings.length, word)} could not be read in full:{" "}
@@ -89,7 +107,7 @@ async function Contents({ doc, number }: { doc: DocumentSummary; number: number 
           <iframe
             // A new address after # alone does not make the PDF viewer move.
             key={number}
-            src={`/api/documents/${doc.id}/file#page=${number}`}
+            src={`/api/documents/${id}/file?${version}#page=${number}`}
             title={`Original, page ${number}`}
             className="hidden h-[75vh] w-full rounded-lg border border-line bg-card lg:block"
           />

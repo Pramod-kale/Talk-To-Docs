@@ -1,6 +1,7 @@
 import pg from "pg";
 import { afterAll, beforeEach, describe, expect, inject, test } from "vitest";
 import type { Models } from "../src/answering/answer.js";
+import { withoutVersionMarks } from "../src/routes/upload.js";
 import { ModelUnavailableError } from "../src/models/ollama.js";
 import { answerClaimed } from "../src/worker/answer-claimed.js";
 import { LEASE_SECONDS } from "../src/worker/lease.js";
@@ -23,14 +24,18 @@ beforeEach(async () => {
 async function addText(user: User, name: string, text: string) {
   const res = await user.agent.post("/api/documents").attach("file", Buffer.from(text), `${name}.txt`);
   const id = res.body.document.id as string;
-  for (;;) {
-    const claim = await db.claimNextVersion(LEASE_SECONDS);
-    if (!claim) break;
-    await readVersion(db, { embed: fakeEmbed, readScan: async () => ({ blocks: [] }) }, claim);
-  }
+  await readAll();
   // Another test may have taken it first.
   await expect.poll(async () => (await user.agent.get(`/api/documents/${id}`)).body.document.status).toBe("ready");
   return id;
+}
+
+async function readAll() {
+  for (;;) {
+    const claim = await db.claimNextVersion(LEASE_SECONDS);
+    if (!claim) return;
+    await readVersion(db, { embed: fakeEmbed, readScan: async () => ({ blocks: [] }) }, claim);
+  }
 }
 
 /** Stand-ins: the writer quotes the first source, and the reviewer agrees. */
@@ -123,6 +128,106 @@ describe("deleting a document", () => {
     expect((await ana.agent.post("/api/auth/delete-user").send({ password: "correct horse battery" })).status).toBe(200);
     const { rows } = await admin.query("select from questions where user_id = $1", [ana.id]);
     expect(rows).toHaveLength(0);
+  });
+});
+
+describe("a new version", () => {
+  const newVersion = (user: User, text: string, id = documentId) =>
+    user.agent.post(`/api/documents/${id}/versions`).attach("file", Buffer.from(text), "Lease v2.txt");
+  const detail = async () => (await ana.agent.get(`/api/documents/${documentId}`)).body;
+  /** What the writer model is shown for a question. */
+  const sourcesFor = async (question: string) => {
+    const using = models();
+    await ask(ana, question);
+    await answerNext(using);
+    return using.prompts.join("\n");
+  };
+
+  test("replaces the old one in search at once, before it is read", async () => {
+    await addText(ana, "Policy", "Holiday requests need manager approval.");
+    expect((await newVersion(ana, "The notice period for the lease is sixty days.")).status).toBe(201);
+    expect(await sourcesFor("What is the notice period for the lease?")).not.toContain("lease is ninety");
+    await readAll();
+    const prompts = await sourcesFor("What is the notice period for the lease?");
+    expect(prompts).toContain("sixty");
+    expect(prompts).not.toContain("lease is ninety");
+  });
+
+  test("marks earlier answers, and keeps them out of follow-ups", async () => {
+    const id = await ask(ana, "What is the notice period?");
+    await answerNext();
+    await newVersion(ana, "The notice period for the lease is sixty days.");
+    await readAll();
+    expect((await conversation(ana, id)).questions[0].citations[0]).toMatchObject({ isCurrent: false, version: 1 });
+    await ask(ana, "What is the notice period for the lease?", id);
+    const using = models();
+    await answerNext(using);
+    // The first request is already the answer: there is no earlier answer left to refer to.
+    expect(using.prompts[0]).toContain("You answer questions");
+    expect(using.prompts[0]).not.toContain("ninety");
+  });
+
+  test("can be undone by the user, and the earlier text answers again", async () => {
+    await newVersion(ana, "The notice period for the lease is sixty days.");
+    await readAll();
+    const { versions } = await detail();
+    expect(versions).toMatchObject([{ number: 2, isCurrent: true }, { number: 1, isCurrent: false, status: "ready" }]);
+    const old = await ana.agent.get(`/api/documents/${documentId}/pages/1?version=1`);
+    expect(JSON.stringify(old.body)).toContain("ninety");
+    expect((await ana.agent.post(`/api/documents/${documentId}/versions/${versions[1].id}/restore`)).status).toBe(200);
+    expect((await detail()).document.version).toBe(1);
+    expect(await sourcesFor("What is the notice period for the lease?")).toContain("lease is ninety");
+  });
+
+  test("takes a file that is still being read away from the worker", async () => {
+    await newVersion(ana, "The notice period for the lease is sixty days.");
+    const claim = (await db.claimNextVersion(LEASE_SECONDS))!;
+    await newVersion(ana, "The notice period for the lease is thirty days.");
+    await readVersion(db, { embed: fakeEmbed, readScan: async () => ({ blocks: [] }) }, claim);
+    await readAll();
+    const { versions } = await detail();
+    expect(versions.map((v: { status: string }) => v.status)).toEqual(["ready", "queued", "ready"]);
+    await ana.agent.post(`/api/documents/${documentId}/versions/${versions[1].id}/restore`);
+    await readAll();
+    expect(await sourcesFor("What is the notice period for the lease?")).toContain("sixty");
+  });
+
+  test("is suggested for a file with nearly the same name", async () => {
+    const upload = (path: string, text: string) =>
+      ana.agent.post(path).attach("file", Buffer.from(text), "lease_FINAL (2).txt");
+    expect((await upload("/api/documents", "Sixty days.")).body).toMatchObject({ newVersionOf: documentId });
+    expect((await upload("/api/documents?separate=true", "Sixty days.")).status).toBe(201);
+    await readAll();
+    for (const name of ["Lease v2 (final)", "lease (1)", "LEASE_rev-3", "Lease version 2.1"]) {
+      expect(withoutVersionMarks(name)).toBe("lease");
+    }
+    expect(withoutVersionMarks("Report 2025")).not.toBe(withoutVersionMarks("Report 2024"));
+  });
+
+  test("goes away with the document, with the answers of every version", async () => {
+    const id = await ask(ana, "What is the notice period?");
+    await answerNext();
+    await ask(ana, "And for the lease?", id);
+    await answerNext(models({ rewrite: "Is the notice period for the lease ninety days?" }));
+    await newVersion(ana, "The notice period for the lease is sixty days.");
+    await readAll();
+    expect((await detail()).answerCount).toBe(2);
+    await ana.agent.delete(`/api/documents/${documentId}`);
+    const { questions } = await conversation(ana, id);
+    expect(questions).toMatchObject([
+      { status: "removed", searchedFor: null },
+      { status: "removed", searchedFor: null },
+    ]);
+  });
+
+  test("can't be added or restored by another person", async () => {
+    const ben = await signUp(app, "ben");
+    expect((await newVersion(ben, "Mine now.")).status).toBe(404);
+    await newVersion(ana, "The notice period for the lease is sixty days.");
+    await readAll();
+    const { versions } = await detail();
+    expect((await ben.agent.post(`/api/documents/${documentId}/versions/${versions[1].id}/restore`)).status).toBe(404);
+    expect((await detail()).document.version).toBe(2);
   });
 });
 

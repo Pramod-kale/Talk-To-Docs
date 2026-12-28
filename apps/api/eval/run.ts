@@ -9,7 +9,7 @@ import { createAuthDatabase, createUserDatabase } from "../src/db/client.js";
 import { documents, documentVersions, user } from "../src/db/schema.js";
 import { createOllama } from "../src/models/ollama.js";
 import { pieceText } from "../src/reading/passages.js";
-import { saveUpload } from "../src/routes/upload.js";
+import { addDocument } from "../src/routes/upload.js";
 import { readVersion } from "../src/worker/read-version.js";
 import { type Question, questions } from "./questions.js";
 
@@ -38,7 +38,7 @@ await authDb.insert(user).values({ id: userId, name: "Evaluation", email: "evalu
 async function prepare() {
   const readScan = async () => ({ blocks: [], warning: "Scans are not part of this test." });
   for (const name of readdirSync(folder)) {
-    await saveUpload(db, userId, { originalname: name, buffer: readFileSync(folder + name) }).catch((error) => {
+    await addDocument(db, userId, { originalname: name, buffer: readFileSync(folder + name) }, true).catch((error) => {
       if (error?.status !== 409) throw error;
     });
   }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { type Citation, isWorking, placeOf, progressText, type Question } from "@/lib/conversations";
+import { type Citation, isOutdated, isWorking, placeOf, progressText, type Question } from "@/lib/conversations";
 import { errorFrom } from "@/lib/documents";
 
 export function Exchanges({ conversationId, questions }: { conversationId: string; questions: Question[] }) {
@@ -41,7 +41,7 @@ function Reply({ conversationId, question, openId, onOpen }: ReplyProps) {
 
   if (question.status === "answered") {
     return (
-      <div className="space-y-2">
+      <div className={`space-y-2 ${isOutdated(question) ? "border-l-2 border-danger pl-3" : ""}`}>
         {question.statements!.map((statement, s) => (
           <p key={s} className="break-words">
             {statement}{" "}
@@ -61,11 +61,7 @@ function Reply({ conversationId, question, openId, onOpen }: ReplyProps) {
             )}
           </p>
         ))}
-        {question.citations.some((c) => !c.isCurrent) && (
-          <p className="text-sm text-danger">
-            A document used here has been replaced since. Ask again to use the current version.
-          </p>
-        )}
+        {isOutdated(question) && <AskAgain conversationId={conversationId} question={question} />}
       </div>
     );
   }
@@ -107,11 +103,21 @@ function AskAgain({ conversationId, question }: { conversationId: string; questi
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const outdated = isOutdated(question);
 
   async function retry() {
     setBusy(true);
-    const path = `/api/conversations/${conversationId}/questions/${question.id}/retry`;
-    const res = await fetch(path, { method: "POST" }).catch(() => undefined);
+    const path = `/api/conversations/${conversationId}/questions`;
+    // An answer from a replaced version stays as it was, so the question is asked anew below it.
+    const res = await (
+      outdated
+        ? fetch(path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question: question.searchedFor ?? question.text }),
+          })
+        : fetch(`${path}/${question.id}/retry`, { method: "POST" })
+    ).catch(() => undefined);
     setBusy(false);
     if (res?.ok) router.refresh();
     else setError(await errorFrom(res, "That did not work. Please try again."));
@@ -119,10 +125,12 @@ function AskAgain({ conversationId, question }: { conversationId: string; questi
 
   return (
     <>
-      <p className={question.status === "failed" ? "text-danger" : "text-quiet"}>
-        {question.status === "failed"
-          ? question.error
-          : "This answer used a document that was deleted, so the answer was deleted too."}
+      <p className={question.status === "removed" ? "text-quiet" : "text-danger"}>
+        {outdated
+          ? "Based on an older version of a document, which has been replaced."
+          : question.status === "failed"
+            ? question.error
+            : "This answer used a document that was deleted, so the answer was deleted too."}
       </p>
       <button onClick={retry} disabled={busy} className="button-plain mt-3">
         {busy ? "Asking…" : "Ask again"}
@@ -156,13 +164,15 @@ function SourcePanel({ citation, onClose }: { citation: Citation; onClose: () =>
       </div>
       {citation.section && <p className="mt-1 text-sm break-words text-quiet">{citation.section}</p>}
       <Quote text={citation.quote} />
-      {citation.isCurrent ? (
-        <Link href={`/documents/${citation.documentId}?page=${citation.page}`} className="text-accent underline">
-          Open the {citation.kind === "pdf" ? "page" : "part"}
-        </Link>
-      ) : (
-        <p className="text-sm text-danger">This is from version {citation.version}, which has been replaced.</p>
+      {!citation.isCurrent && (
+        <p className="mb-2 text-sm text-danger">This is from version {citation.version}, which has been replaced.</p>
       )}
+      <Link
+        href={`/documents/${citation.documentId}?${citation.isCurrent ? "" : `version=${citation.version}&`}page=${citation.page}`}
+        className="text-accent underline"
+      >
+        Open the {citation.kind === "pdf" ? "page" : "part"}
+      </Link>
     </aside>
   );
 }

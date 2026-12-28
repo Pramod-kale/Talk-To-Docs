@@ -61,3 +61,20 @@ good. With whole numbers only, the honest result was 20 of 21.
 
 **The fix.** The evaluation compares whole numbers. The writer now gets 8
 passages instead of 6, which finds the missing one: 21 of 21, counted properly.
+
+## 2026-12-29: an instruction blamed for what the output format did
+
+**What the AI wrote.** The writer model refused questions although search had put
+the right row in front of it. Claude took this for too much caution and softened
+the instructions, three times.
+
+**What was wrong.** The instructions were not the cause. The output format asked
+for a list of statements and allowed it to be empty. The model wrote in its notes
+"San Ramon with 430 employees affected", and then an empty list.
+
+**How it was caught.** By reading the model's raw replies next to each other
+instead of only the score. After "found" was moved ahead of the list, the model
+answered "found: true" and still gave an empty list, which made the cause clear.
+
+**The fix.** The format allows two shapes: "found: true" with at least one
+statement, or "found: false" with none.

@@ -35,15 +35,15 @@ const DATA_RULE =
 
 const WRITER_RULES = `You answer questions using only the numbered sources you are given.
 - Use nothing else: no general knowledge, no guesses, no calculations.
-- First write in "notes", in one or two sentences, which sources mention what the question is about and what they say. Names can be in another order there, such as "SMITH, JANE" for Jane Smith, and tables and lists use short labels, such as "AMOUNT".
+- First write in "notes", in two or three short sentences, which sources mention what the question is about, what they say, and whether that answers the question. Names can be in another order there, such as "SMITH, JANE" for Jane Smith, and tables and lists use short labels, such as "AMOUNT".
 - Each statement is one short, complete sentence, with the numbers of the sources that prove it.
 - Copy numbers, names, dates and units exactly as the source writes them.
 - An amount from a table needs its unit. If the table's title or a column name gives one, such as "in 000" or "$ million", add it in those words and cite that source too.
 - Check that the source is about the same thing as the question: the same person, place, year and unit.
 - If the sources disagree with each other, say what each one says.
 - The question may use other words than the sources. That is fine as long as it means the same thing.
-- If any source gives the answer, write the statements and set "found" to true. Somebody else checks them against the sources afterwards.
-- If no source gives it, or only for another person, place, year or thing, leave "statements" empty and set "found" to false. Never fill the gap yourself.
+- Then set "found". It is true if any source gives the answer: write it in "statements". Somebody else checks them against the sources afterwards.
+- It is false if no source gives the answer, or only for another person, place, year or thing. Then there are no statements. Never fill the gap yourself.
 - Answer in the language of the question.
 ${DATA_RULE}`;
 
@@ -55,13 +55,18 @@ const REVIEWER_RULES = `You check an answer that somebody else wrote. For each s
 - Give each reason in one short sentence.
 Do not use general knowledge. ${DATA_RULE}`;
 
-const draftSchema = z.object({
-  // In this order, so that the model looks for the facts before it decides.
-  // Without the notes it often gives up while the right row is in front of it.
-  notes: z.string(),
-  statements: z.array(z.object({ sources: z.array(z.number().int()), text: z.string() })),
-  found: z.boolean(),
-});
+// The order matters, because a model writes from top to bottom: the notes make it
+// look before it decides. An empty list is not allowed after "found": true. The
+// model often wrote one, although its own notes had the answer.
+const notes = z.string();
+const draftSchema = z.union([
+  z.object({
+    notes,
+    found: z.literal(true),
+    statements: z.array(z.object({ sources: z.array(z.number().int()).min(1), text: z.string() })).min(1),
+  }),
+  z.object({ notes, found: z.literal(false) }),
+]);
 const reviewSchema = z.object({
   statements: z.array(z.object({ statement: z.number().int(), reason: z.string(), supported: z.boolean() })),
   answersQuestion: z.object({ reason: z.string(), yes: z.boolean() }),
@@ -90,7 +95,7 @@ export async function answerQuestion(
 
   onStep("writing");
   const first = await write(models, [{ role: "user", content: ask }]);
-  if (first && !hasAnswer(first)) return noAnswer("not-found");
+  if (first?.found === false) return noAnswer("not-found");
   if (first) onStep("reviewing");
   const problems = first ? await findProblems(models, question, first.statements, evidence) : ["The answer was not valid JSON."];
   if (first && problems.length === 0) return finish(first.statements, evidence, false);
@@ -104,13 +109,10 @@ export async function answerQuestion(
       content: `A reviewer found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\n\nRead the sources again. Correct the answer, or leave out what they don't prove. If nothing is left that answers the question, set "found" to false.`,
     },
   ]);
-  if (!second) return noAnswer("disagreed");
-  if (!hasAnswer(second)) return noAnswer("disagreed");
+  if (!second?.found) return noAnswer("disagreed");
   const remaining = await findProblems(models, question, second.statements, evidence);
   return remaining.length ? noAnswer("disagreed") : finish(second.statements, evidence, true);
 }
-
-const hasAnswer = (draft: z.infer<typeof draftSchema>) => draft.found && draft.statements.length > 0;
 
 function finish(statements: Statement[], evidence: Evidence[], rechecked: boolean): Outcome {
   return {

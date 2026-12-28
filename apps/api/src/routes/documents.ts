@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { UserDatabase, UserTransaction } from "../db/client.js";
 import { documents, documentVersions, type FileKind, pages, passages, versionFiles } from "../db/schema.js";
 import { NotFoundError, UserError } from "../errors.js";
+import { idFrom } from "./ids.js";
 import { receiveFile, saveUpload } from "./upload.js";
 
 const documentFields = {
@@ -32,12 +33,6 @@ const contentTypes: Record<FileKind, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   text: "text/plain; charset=utf-8",
 };
-
-function idFrom(value: unknown) {
-  const id = z.uuid().safeParse(value);
-  if (!id.success) throw new NotFoundError();
-  return id.data;
-}
 
 /** Someone else's document looks exactly like one that doesn't exist. */
 async function findCurrent(tx: UserTransaction, id: unknown) {

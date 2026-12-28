@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { type Embed, textToEmbed } from "../answering/search.js";
-import type { UserDatabase } from "../db/client.js";
+import type { Claim, UserDatabase } from "../db/client.js";
 import { documents, documentVersions, pages, passages, versionFiles } from "../db/schema.js";
 import { ModelUnavailableError } from "../models/ollama.js";
 import type { Block, ReadPage } from "../reading/blocks.js";
@@ -8,10 +8,9 @@ import { UnreadableError } from "../reading/errors.js";
 import { openFile } from "../reading/open-file.js";
 import { buildPassages } from "../reading/passages.js";
 import type { ReadScan } from "../reading/scans.js";
+import { describeError, keepLease, LostClaimError } from "./lease.js";
 
 export const MAX_PAGES = 300;
-/** Renewed while the worker is alive, so a file is picked up soon after a worker stops. */
-export const LEASE_SECONDS = 60;
 const MAX_ATTEMPTS = 3;
 const MAX_BROKEN_PAGES = 5;
 
@@ -23,26 +22,15 @@ export interface ReadingModels {
   embed: Embed;
 }
 
-/** The document was deleted, or another worker took over. */
-class LostClaimError extends Error {}
-
-export interface Claim {
-  id: string;
-  userId: string;
-  attempt: number;
-}
-
 export async function readVersion(db: UserDatabase, models: ReadingModels, claim: Claim): Promise<void> {
-  const renewal = setInterval(() => {
-    update(db, claim, { leaseUntil: new Date(Date.now() + LEASE_SECONDS * 1000) }).catch(() => {});
-  }, (LEASE_SECONDS * 1000) / 3);
+  const stopRenewing = keepLease((leaseUntil) => update(db, claim, { leaseUntil }));
   try {
     await readAll(db, models, claim);
   } catch (error) {
     if (error instanceof LostClaimError) return;
     const final = error instanceof UnreadableError || claim.attempt >= MAX_ATTEMPTS;
     if (!(error instanceof UnreadableError)) {
-      console.error(`Reading version ${claim.id} failed on attempt ${claim.attempt}:`, describe(error));
+      console.error(`Reading version ${claim.id} failed on attempt ${claim.attempt}:`, describeError(error));
     }
     await update(db, claim, {
       status: final ? "failed" : "queued",
@@ -56,15 +44,9 @@ export async function readVersion(db: UserDatabase, models: ReadingModels, claim
       if (!(e instanceof LostClaimError)) throw e;
     });
   } finally {
-    clearInterval(renewal);
+    stopRenewing();
   }
 }
-
-/** Names and codes only: database errors can carry document text. */
-const describe = (error: unknown) => {
-  const e = error as { name?: string; code?: string; cause?: { code?: string } };
-  return [e.name, e.cause?.code ?? e.code].filter(Boolean).join(" ");
-};
 
 /** Changes the version, but only while this worker still holds it. */
 async function update(db: UserDatabase, claim: Claim, values: Partial<typeof documentVersions.$inferInsert>) {

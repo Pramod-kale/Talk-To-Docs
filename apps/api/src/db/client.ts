@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema.js";
@@ -13,6 +13,13 @@ function connect(url: string) {
 export type Database = ReturnType<typeof connect>;
 export type UserTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
+/** Work that a worker has taken on. It holds it for as long as it renews the lease. */
+export interface Claim {
+  id: string;
+  userId: string;
+  attempt: number;
+}
+
 /** Connection for accounts and sessions only. */
 export const createAuthDatabase = connect;
 
@@ -22,6 +29,11 @@ export const createAuthDatabase = connect;
  */
 export function createUserDatabase(url: string) {
   const db = connect(url);
+  async function claim(call: SQL): Promise<Claim | undefined> {
+    const { rows } = await db.execute<{ id: string; user_id: string; attempt: number }>(sql`select * from ${call}`);
+    const [row] = rows;
+    return row && { id: row.id, userId: row.user_id, attempt: row.attempt };
+  }
   return {
     asUser<T>(userId: string, work: (tx: UserTransaction) => Promise<T>): Promise<T> {
       if (!userId) throw new Error("asUser needs a user id");
@@ -33,13 +45,9 @@ export function createUserDatabase(url: string) {
       });
     },
     /** For the worker: takes the next file to read and says whose it is. */
-    async claimNextVersion(leaseSeconds: number) {
-      const { rows } = await db.execute<{ id: string; user_id: string; attempt: number }>(
-        sql`select * from claim_next_version(${leaseSeconds})`,
-      );
-      const [row] = rows;
-      return row && { id: row.id, userId: row.user_id, attempt: row.attempt };
-    },
+    claimNextVersion: (leaseSeconds: number) => claim(sql`claim_next_version(${leaseSeconds})`),
+    /** For the worker: takes the next question to answer and says whose it is. */
+    claimNextQuestion: (leaseSeconds: number) => claim(sql`claim_next_question(${leaseSeconds})`),
     async ping() {
       await db.execute(sql`select 1`);
     },

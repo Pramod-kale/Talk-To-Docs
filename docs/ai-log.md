@@ -47,3 +47,17 @@ model reading that later would have had to guess.
 expected "Region: North; 2025: 1,377".
 
 **The fix.** Years no longer count as numbers when looking for the header.
+
+## 2026-12-28: a test score that was too kind
+
+**What the AI wrote.** Claude's evaluation checked whether search had found the
+right passage by looking for the expected number in it. It reported 21 of 21.
+
+**What was wrong.** It looked for the digits anywhere, so an expected "73" was
+found inside "737". One question counted as a success with the wrong passage.
+
+**How it was caught.** By reading the passages behind a score that looked too
+good. With whole numbers only, the honest result was 20 of 21.
+
+**The fix.** The evaluation compares whole numbers. The writer now gets 8
+passages instead of 6, which finds the missing one: 21 of 21, counted properly.

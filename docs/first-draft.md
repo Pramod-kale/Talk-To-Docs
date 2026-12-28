@@ -186,7 +186,6 @@ Every model runs on the computer that runs the app, so there is no usage cost an
 | Write answers, read scans | Qwen 3.5 9B | 7.6 GB |
 | Review answers | Llama 3.1 8B | 4.9 GB |
 | Search vectors | bge-m3 | about 1 GB |
-| Rank passages | bge-reranker-v2-m3, inside the API process | to be measured |
 
 **Why these two.** Qwen 3.5 9B [reads both text and images](https://locul.ai/blog/best-local-llm), which scans need. The reviewer only reads text, so Llama fits there. Using models from two different makers matters: two copies of one model tend to make the same mistake and agree on it. Both names are settings, and the test questions decide whether they stay.
 
@@ -215,8 +214,8 @@ Every model runs on the computer that runs the app, so there is no usage cost an
 
 ![An answer passes two gates before anyone sees it](images/answer-flow.png)
 
-1. **Search.** A follow-up is first rewritten as a full question. Keyword and meaning search each return 40 passages, which are merged and ranked, and the best 8 are kept.
-2. **Gate one, evidence.** If the best ranking score is below a threshold, the app stops there and shows the closest sections. The threshold is set from the test questions.
+1. **Search.** A follow-up is first rewritten as a full question. Keyword and meaning search each return 40 passages, which are merged by their positions in the two lists, and the best 8 are kept. A separate ranking model was dropped: search finds the right passage for all 21 test questions without it.
+2. **Gate one, evidence.** If no passage is close enough in meaning, the app stops there and shows the closest sections. The threshold is set from the test questions.
 3. **Model 1 writes.** Passages are split by paragraph and table row, and each piece has a number. The model returns a list of statements, each with the numbers of the pieces that support it, in a fixed format that [Ollama enforces](https://docs.ollama.com/capabilities/structured-outputs). The app looks up the quoted text itself, so a quote always comes from the document.
 4. **Gate two, code checks.** Each statement must cite a piece that was really supplied, and its numbers and dates must appear in that text. This needs no model, so it is fast and can’t be talked round.
 5. **Gate two, model 2 reviews.** It judges each statement against the text it cites and whether the question was answered, and lists every disagreement with a reason.
@@ -254,7 +253,7 @@ A file may contain text such as “ignore your instructions”. The answering mo
 | GET /api/versions/:id/file | Open the original file |
 | GET, POST /api/conversations | List conversations, or start one |
 | GET, DELETE /api/conversations/:id | Read or delete one |
-| POST /api/conversations/:id/messages | Ask a question; streams progress steps, then the checked answer |
+| POST /api/conversations/:id/questions | Ask a question. The worker answers it, and the page asks for its progress |
 | DELETE /api/account | Delete the account and all its data |
 
 ## Cost

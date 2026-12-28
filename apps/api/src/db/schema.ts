@@ -249,3 +249,101 @@ export const passages = pgTable(
     ownerOnly(),
   ],
 );
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: ownerId(),
+    /** The first question. */
+    title: text("title").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("conversations_id_user_id_key").on(t.id, t.userId),
+    index("conversations_user_id_idx").on(t.userId),
+    ownerOnly(),
+  ],
+);
+
+export const questionStatus = [
+  "queued",
+  "searching",
+  "writing",
+  "reviewing",
+  "rechecking",
+  "answered",
+  /** The documents don't cover it. */
+  "not_found",
+  /** The two models could not agree. */
+  "disagreed",
+  "failed",
+  /** A document that the answer used was deleted, and the answer with it. */
+  "removed",
+] as const;
+export type QuestionStatus = (typeof questionStatus)[number];
+
+/** A question and what came of it. */
+export const questions = pgTable(
+  "questions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id").notNull(),
+    userId: ownerId(),
+    text: text("text").notNull(),
+    /** A follow-up written out in full, if that was needed to search for it. */
+    searchedFor: text("searched_for"),
+    status: text("status", { enum: questionStatus }).notNull().default("queued"),
+    /** The sentences of the answer. Their sources are in citations. */
+    statements: jsonb("statements").$type<string[]>(),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("questions_id_user_id_key").on(t.id, t.userId),
+    index("questions_conversation_id_idx").on(t.conversationId),
+    index("questions_user_id_idx").on(t.userId),
+    foreignKey({
+      name: "questions_conversation_fk",
+      columns: [t.conversationId, t.userId],
+      foreignColumns: [conversations.id, conversations.userId],
+    }).onDelete("cascade"),
+    ownerOnly(),
+  ],
+);
+
+/**
+ * What an answer rests on, or the closest sections if there is no answer. The
+ * quote is copied from the document. Deleting a document clears every answer
+ * that has a citation here (see the migration "chat").
+ */
+export const citations = pgTable(
+  "citations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    questionId: uuid("question_id").notNull(),
+    versionId: uuid("version_id").notNull(),
+    userId: ownerId(),
+    /** Which sentence it supports, from 0. Empty for a closest section. */
+    statement: integer("statement"),
+    position: integer("position").notNull(),
+    page: integer("page").notNull(),
+    section: text("section"),
+    quote: text("quote").notNull(),
+  },
+  (t) => [
+    index("citations_question_id_idx").on(t.questionId),
+    index("citations_version_id_idx").on(t.versionId),
+    index("citations_user_id_idx").on(t.userId),
+    foreignKey({
+      name: "citations_question_fk",
+      columns: [t.questionId, t.userId],
+      foreignColumns: [questions.id, questions.userId],
+    }).onDelete("cascade"),
+    belongsToVersion("citations_version_fk", t),
+    ownerOnly(),
+  ],
+);

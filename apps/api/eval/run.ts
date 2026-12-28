@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { eq } from "drizzle-orm";
 import { answerQuestion, type Outcome } from "../src/answering/answer.js";
 import { type FoundPassage, searchPassages } from "../src/answering/search.js";
-import { loadConfig } from "../src/config.js";
+import { loadConfig, loadWorkerConfig } from "../src/config.js";
 import { createAuthDatabase, createUserDatabase } from "../src/db/client.js";
 import { documents, documentVersions, user } from "../src/db/schema.js";
 import { createOllama } from "../src/models/ollama.js";
@@ -25,7 +25,7 @@ const { values: options } = parseArgs({
 });
 
 const folder = fileURLToPath(new URL("./documents/", import.meta.url));
-const config = loadConfig();
+const config = { ...loadConfig(), ...loadWorkerConfig() };
 const authDb = createAuthDatabase(config.AUTH_DATABASE_URL);
 const db = createUserDatabase(config.DATABASE_URL);
 const ollama = createOllama(config.OLLAMA_URL);

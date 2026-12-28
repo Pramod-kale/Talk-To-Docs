@@ -2,7 +2,9 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
 import { ModelUnavailableError } from "../src/models/ollama.js";
 import type { ReadScan } from "../src/reading/scans.js";
-import { type Claim, LEASE_SECONDS, MAX_PAGES, readVersion } from "../src/worker/read-version.js";
+import type { Claim } from "../src/db/client.js";
+import { LEASE_SECONDS } from "../src/worker/lease.js";
+import { MAX_PAGES, readVersion } from "../src/worker/read-version.js";
 import { borderedTable, pdf } from "./files.js";
 import { fakeEmbed, signUp, startApp } from "./helpers.js";
 

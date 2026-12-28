@@ -41,13 +41,16 @@ services:
       timeout: 3s
       retries: 20
 
-  # Reads uploaded files in the background.
+  # Reads uploaded files and answers questions in the background.
   worker:
     build: { context: ., dockerfile: apps/api/Dockerfile }
     command: ["node", "dist/worker/main.js"]
     environment:
       DATABASE_URL: postgres://app_user:${APP_USER_PASSWORD}@db:5432/app
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      SEARCH_MODEL: ${SEARCH_MODEL:-bge-m3}
+      WRITER_MODEL: ${WRITER_MODEL:-qwen3.5:9b}
+      REVIEWER_MODEL: ${REVIEWER_MODEL:-llama3.1:8b}
       READER_MODEL: ${READER_MODEL:-qwen3.5:9b}
     # Ollama runs on the computer itself, because Docker on a Mac can't use the GPU.
     extra_hosts: ["host.docker.internal:host-gateway"]

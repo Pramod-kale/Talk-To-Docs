@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler, type RequestHandler } from "express"
 import type { Auth } from "./auth.js";
 import type { UserDatabase } from "./db/client.js";
 import { NotFoundError, UserError } from "./errors.js";
+import { conversationRoutes } from "./routes/conversations.js";
 import { documentRoutes } from "./routes/documents.js";
 
 declare global {
@@ -39,6 +40,7 @@ export function createApp({ auth, db }: { auth: Auth; db: UserDatabase }) {
   // Everything below this line needs a signed-in user.
   app.use("/api", requireUser, express.json());
   app.use("/api/documents", documentRoutes(db));
+  app.use("/api/conversations", conversationRoutes(db));
 
   app.use((_req, _res, next) => next(new NotFoundError()));
 

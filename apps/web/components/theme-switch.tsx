@@ -1,9 +1,30 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type Theme, THEME_COOKIE, themeFrom, themes } from "@/lib/theme";
+import { applyTheme, type Theme, themeFrom, themes } from "@/lib/theme";
+import { MoonIcon, SunIcon } from "./icons";
 
 const names: Record<Theme, string> = { light: "Light", dark: "Dark", system: "System" };
+
+/** One press changes between light and dark. The menu also offers to follow the computer. */
+export function ThemeButton() {
+  function change() {
+    const now = themeFrom(document.documentElement.dataset.theme);
+    const dark = now === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : now === "dark";
+    applyTheme(dark ? "light" : "dark");
+  }
+
+  return (
+    <button onClick={change} aria-label="Change between light and dark" title="Light or dark" className="button-icon">
+      <span className="night:hidden">
+        <MoonIcon />
+      </span>
+      <span className="hidden night:block">
+        <SunIcon />
+      </span>
+    </button>
+  );
+}
 
 export function ThemeSwitch() {
   const [theme, setTheme] = useState<Theme>();
@@ -11,8 +32,7 @@ export function ThemeSwitch() {
 
   function choose(next: Theme) {
     setTheme(next);
-    document.documentElement.dataset.theme = next;
-    document.cookie = `${THEME_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+    applyTheme(next);
   }
 
   return (

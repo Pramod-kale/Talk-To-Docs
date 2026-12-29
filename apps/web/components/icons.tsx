@@ -68,3 +68,11 @@ export const NumbersIcon = icon(
   <path d="M10 6h10M10 12h10M10 18h10M4 4.5 5.2 4v4.5M3.8 14.3c.3-1.2 2.3-1 2.3.3 0 1-1.8 1.7-2.3 3h2.5" />,
 );
 export const WarningIcon = icon(<path d="M12 4 2.5 20h19zM12 10v4.5M12 17.3h.01" />);
+export const SunIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+  </>,
+  18,
+);
+export const MoonIcon = icon(<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />, 18);

@@ -55,7 +55,7 @@ export function UserMenu({ user }: { user: CurrentUser }) {
         setOpen(false);
         button.current?.focus();
       }}
-      className="absolute top-3 right-4 z-10 wide:top-6.25 wide:right-7.5"
+      className="relative"
     >
       <button
         ref={button}

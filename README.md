@@ -68,7 +68,8 @@ well, run `docker compose down --volumes` and delete `.env`. The passwords in
 - **Reply to a part.** Mark words in an answer, or press the arrow under a
   sentence, and ask about just that part.
 - **The menu under your initials** has the models in use, the data store settings (delete all
-  chats, empty the data store), your profile, and the light or dark look.
+  chats, empty the data store) and your profile. The sun or moon beside it changes
+  between light and dark.
 - The sidebar stays open, or folds to a narrow strip that opens under the mouse.
 
 ## Work on it

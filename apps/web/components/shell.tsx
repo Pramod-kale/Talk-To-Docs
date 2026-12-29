@@ -8,6 +8,7 @@ import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 import { Logo } from "./brand";
 import { MenuIcon } from "./icons";
 import { Sidebar } from "./sidebar";
+import { ThemeButton } from "./theme-switch";
 import { UserMenu } from "./user-menu";
 
 interface Props {
@@ -48,16 +49,19 @@ export function Shell({ user, startPinned, children, ...sidebar }: Props) {
       >
         <MenuContext value={{ open, show: () => setOpen(true) }}>{children}</MenuContext>
       </main>
-      <UserMenu user={user} />
+      <div className="absolute top-3 right-4 z-10 flex h-8 items-center gap-2 wide:top-6.25 wide:right-7.5">
+        <ThemeButton />
+        <UserMenu user={user} />
+      </div>
     </div>
   );
 }
 
-/** The bar at the top of a page: where the user is, and what can be done here. It leaves room for the user menu. */
+/** The bar at the top of a page: where the user is, and what can be done here. It leaves room for the look button and the user menu. */
 export function PageBar({ children }: { children: ReactNode }) {
   const menu = use(MenuContext);
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line pr-15.5 pl-2.5 wide:pr-17 wide:pl-6 xl:pl-8">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line pr-28 pl-2.5 wide:pr-27 wide:pl-6 xl:pl-8">
       <div className="flex items-center gap-1.5 wide:hidden">
         <button onClick={menu.show} aria-label="Open the menu" aria-expanded={menu.open} className="button-icon">
           <MenuIcon />

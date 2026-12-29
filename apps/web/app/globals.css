@@ -75,6 +75,18 @@
   }
 }
 
+/* While the dark look is on, whether chosen or taken from the computer. */
+@custom-variant night {
+  [data-theme="dark"] & {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    [data-theme="system"] & {
+      @slot;
+    }
+  }
+}
+
 /* Taller on a touch screen, where a finger needs the room. */
 @utility control {
   @apply h-9 pointer-coarse:h-11;

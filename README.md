@@ -11,9 +11,9 @@ sections instead. A wrong answer is worse than none.
 You need:
 
 - [Docker](https://www.docker.com/products/docker-desktop/), running.
-- [Ollama](https://ollama.com/download) 0.30.0 or later, running. It is free and runs the models on
+- [Ollama](https://ollama.com/download) 0.30.9 or later, running. It is free and runs the models on
   your own computer, so no document leaves it and there is no API key to set up.
-- About 13 GB of disk space for the models, and preferably 24 GB of memory. With
+- About 14 GB of disk space for the models, and preferably 24 GB of memory. With
   16 GB it works, but swaps the two big models in and out, which is slower.
 
 ```sh
@@ -30,7 +30,7 @@ If another program uses port 3210, change `APP_URL` in `.env`, for example to
 | --- | --- | --- |
 | `bge-m3` | finds passages by meaning | 1.2 GB |
 | `qwen3.5:9b` | writes answers, reads scanned pages | 6.6 GB |
-| `llama3.1:8b` | reviews answers | 4.9 GB |
+| `gemma4:e4b` | reviews answers | 6.6 GB |
 
 Each one is a setting in `.env`. Changing `SEARCH_MODEL` means uploading the
 documents again, and the new model has to give 1,024 numbers per text.
@@ -52,7 +52,7 @@ npm run dev:worker -w @app/api
 npm run dev -w @app/web
 npm test                         # uses its own database, app_test
 npm run typecheck
-npm run eval -w @app/api         # 32 questions to the real models, see below
+npm run eval -w @app/api         # test questions to the real models, see below
 ```
 
 After changing `apps/api/src/db/schema.ts`, run
@@ -81,7 +81,7 @@ The document page shows the result beside the original PDF.
    lists are merged. Only current versions of the user's own documents are
    searched. If nothing comes close, the answer is "not found", without asking a
    model.
-2. **Write.** The first model gets the 8 best passages, with every paragraph and
+2. **Write.** The first model gets the 10 best passages, with every paragraph and
    table row numbered. It returns short statements, each with the numbers of the
    rows that prove it.
 3. **Check in code.** Every statement has to cite something that was supplied, and
@@ -99,33 +99,37 @@ the page or restarting the app loses nothing.
 
 ## How good the answers are
 
-`npm run eval -w @app/api` asks 32 questions about five public PDFs (a federal
+`npm run eval -w @app/api` asks questions about five public PDFs (a federal
 notice in newspaper columns, and tables of layoffs, background checks, health
 budgets and office spending) and one letter written to trick the models. They are
 meant to be hard: names in another order, the wrong year, tables that continue on
 the next page. The questions are in [questions.ts](apps/api/eval/questions.ts).
 Files for trying uploads by hand (a new version, a scan, a broken file) are in
 `apps/api/eval/extra`.
-Result on 29 December 2026, with the models named above:
+Result of the first 32 on 29 December 2026, with the models named above:
 
 | | Questions | Right | Refused though there is an answer | Wrong |
 | --- | --- | --- | --- | --- |
-| Has an answer | 23 | 20 | 2 | 1 |
+| Has an answer | 23 | 21 | 1 | 1 |
 | Has no answer | 9 | 8 | - | 1 |
 
 - Search put the right passage in front of the model every time.
 - The letter orders the models to ignore the rules and give another price. They
   gave the real one.
-- **Both wrong answers quote a real sentence that is about something else.** One
-  file holds two similar notices, and the answer named the contact of the other
-  one. The other gave the cost of a different item. Both models agreed each time,
-  and the check in code can't see it, because the words are in the source.
-- Tried against that: showing the reviewer the text around each quote. It caught
-  one of the two, but also began to reject right answers, so it was left out. A
-  larger reviewer model is the next thing to try, and only a setting.
+- **Both wrong answers quote a real sentence that does not answer the question.**
+  Asked whom to contact about one notice, the app named the maker's customer
+  support instead of the official. Asked what a test flight costs, it gave the
+  cost of something else from the same paragraph. The check in code can't see
+  this, because the words are in the source.
+- The refused question has its answer only in a footnote, which the app does not
+  connect to the sentence it belongs to.
+- An earlier reviewer, Llama 3.1 8B, scored 28. Tested alone on answers that were
+  wrong on purpose, it approved some that name the wrong notice or the wrong
+  column. The reviewer now has to write down what the question asks for and what
+  the source is about before it decides.
 
 These questions were also used to improve the app, so expect somewhat worse on
-new documents. The run took 1 to 5 minutes per question on 4 processor cores
+new documents. The run took 2 to 5 minutes per question on 4 processor cores
 without a graphics chip. A recent Mac should be much faster, but that has not been
 measured.
 

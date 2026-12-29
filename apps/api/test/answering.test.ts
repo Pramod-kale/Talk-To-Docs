@@ -90,8 +90,10 @@ function scripted(...replies: [who: "writer" | "reviewer", reply: unknown][]) {
 
 const draft = (text: string, ...sources: number[]) => ({ notes: "", found: true, statements: [{ text, sources }] });
 const review = (supported: boolean, yes = true) => ({
-  statements: [{ statement: 1, reason: "It names the wrong region.", supported }],
-  answersQuestion: { reason: "It is about something else.", yes },
+  statements: [{ statement: 1, statementSays: "sales in South", sourceSays: "sales in North", supported }],
+  questionAsks: "sales in North",
+  answerGives: "sales in South",
+  answersQuestion: yes,
 });
 const right = draft("North sold 1,377 in 2025.", 2);
 const wrong = draft("South sold 1,377 in 2025.", 2);
@@ -111,15 +113,23 @@ describe("two models", () => {
   test("the reviewer's objection goes back to the writer, who can put it right", async () => {
     const { models, asked } = scripted(["writer", wrong], ["reviewer", review(false)], ["writer", right], ["reviewer", review(true)]);
     expect(await ask(models)).toMatchObject({ kind: "answer", rechecked: true });
-    expect(asked[2]!.prompt).toContain("It names the wrong region.");
+    expect(asked[2]!.prompt).toContain('It is about "sales in South", but the source says "sales in North".');
+  });
+
+  test("the reviewer sees what stands around a cited line, but not the other passages", async () => {
+    const { models, asked } = scripted(["writer", right], ["reviewer", review(true)]);
+    await ask(models, [passage(), passage({ pieces: [{ page: 9, text: "Costs fell." }] })]);
+    expect(asked[1]!.prompt).toContain("[1] Sales grew in every region.");
+    expect(asked[1]!.prompt).not.toContain("Costs fell.");
   });
 
   test("if they still disagree after one recheck there is no answer, only the closest sections", async () => {
-    const passages = [1, 2, 3, 4, 5].map((n) => passage({ id: `p${n}` }));
+    // The second is on the same page as the first, so it is left out.
+    const passages = [1, 1, 2, 3, 4].map((firstPage, i) => passage({ id: `p${i + 1}`, firstPage }));
     const { models, left } = scripted(["writer", wrong], ["reviewer", review(false)], ["writer", wrong], ["reviewer", review(false)]);
     const outcome = await ask(models, passages);
     expect(outcome).toMatchObject({ kind: "no-answer", reason: "disagreed" });
-    expect(outcome.kind === "no-answer" && outcome.closest.map((p) => p.id)).toEqual(["p1", "p2", "p3"]);
+    expect(outcome.kind === "no-answer" && outcome.closest.map((p) => p.id)).toEqual(["p1", "p3", "p4"]);
     expect(JSON.stringify(outcome)).not.toContain("South sold");
     expect(left).toEqual([]);
   });

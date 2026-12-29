@@ -44,10 +44,10 @@ if [ "$ollama_url" = "http://host.docker.internal:11434" ]; then
     echo "Ollama is not running. Open it, then run ./start.sh again." >&2
     exit 1
   fi
-  # qwen3.5 names this version in its own settings; an older Ollama refuses to download it.
-  needed=0.30.0
+  # gemma4 names this version in its own settings; an older Ollama refuses to download it.
+  needed=0.30.9
   version=$(ollama --version 2>/dev/null | sed -nE 's/^ollama version is ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
-  if [[ "$(setting WRITER_MODEL) $(setting READER_MODEL)" == *qwen3.5* ]] && [ -n "$version" ] &&
+  if [[ "$(setting REVIEWER_MODEL)" == gemma4* ]] && [ -n "$version" ] &&
     awk -v have="$version" -v need="$needed" 'BEGIN { split(have, h, "."); split(need, n, ".")
       for (i = 1; i <= 3; i++) if (h[i] + 0 != n[i] + 0) exit !(h[i] + 0 < n[i] + 0)
       exit 1 }'; then
@@ -65,7 +65,7 @@ if [ "$ollama_url" = "http://host.docker.internal:11434" ]; then
   done
   if [ ${#missing[@]} -gt 0 ]; then
     echo "Downloading the models: ${missing[*]}"
-    echo "This happens once. All of the usual ones together are about 13 GB. Press Ctrl+C to stop, and run this again to carry on."
+    echo "This happens once. All of the usual ones together are about 14 GB. Press Ctrl+C to stop, and run this again to carry on."
     for model in "${missing[@]}"; do ollama pull "$model"; done
   fi
 fi

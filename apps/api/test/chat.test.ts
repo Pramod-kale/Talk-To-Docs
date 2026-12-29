@@ -47,7 +47,12 @@ function models({ found = true, onWrite = async () => {}, rewrite = "" } = {}) {
     const reply = (value: unknown) => ({ text: JSON.stringify(value), cutOff: false });
     if (prompt.startsWith("You prepare questions")) return reply({ question: rewrite });
     if (model === "reviewer") {
-      return reply({ statements: [{ statement: 1, reason: "", supported: true }], answersQuestion: { reason: "", yes: true } });
+      return reply({
+        statements: [{ statement: 1, statementSays: "", sourceSays: "", supported: true }],
+        questionAsks: "",
+        answerGives: "",
+        answersQuestion: true,
+      });
     }
     await onWrite();
     return reply({ notes: "", statements: found ? [{ text: "Notice is ninety days.", sources: [1] }] : [], found });

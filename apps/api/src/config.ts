@@ -17,7 +17,7 @@ const workerSchema = z.object({
   /** Writes answers. */
   WRITER_MODEL: z.string().min(1).default("qwen3.5:9b"),
   /** Reviews them. Use a model from a different maker than the writer. */
-  REVIEWER_MODEL: z.string().min(1).default("llama3.1:8b"),
+  REVIEWER_MODEL: z.string().min(1).default("gemma4:e4b"),
   /** Reads scanned pages. */
   READER_MODEL: z.string().min(1).default("qwen3.5:9b"),
 });

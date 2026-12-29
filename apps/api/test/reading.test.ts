@@ -57,6 +57,19 @@ describe("tables in PDFs", () => {
     ]);
   });
 
+  test("a header of two lines, centred beside headers of one, becomes one name", async () => {
+    const texts = [
+      ["Cost on U.S.", 300, 96, 8], ["Action", 54, 100, 8], ["Parts", 180, 100, 8], ["operators", 304, 104, 8],
+      ["Test", 54, 120, 8], ["$0", 180, 120, 8], ["$248", 300, 120, 8],
+      ["Repair", 54, 134, 8], ["$90", 180, 134, 8], ["$766", 300, 134, 8],
+    ].map(([text, x, y, size]) => ({ text, x, y, size }) as { text: string; x: number; y: number; size: number });
+    expect(tableIn(await blocksOf({ texts }))).toEqual([
+      ["Action", "Parts", "Cost on U.S. operators"],
+      ["Test", "$0", "$248"],
+      ["Repair", "$90", "$766"],
+    ]);
+  });
+
   test("a group header repeats above each of its columns", async () => {
     // "Revenue" and "Capital" each cover two columns with the same names.
     const page: PdfPage = {

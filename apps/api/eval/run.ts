@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { eq } from "drizzle-orm";
@@ -19,9 +20,11 @@ import { type Question, questions } from "./questions.js";
  *   npm run eval -w @app/api -- --only 3,8      some of them
  *   npm run eval -w @app/api -- --raw           also what each model replied
  *   npm run eval -w @app/api -- --search        search only, which takes seconds
+ *   npm run eval -w @app/api -- --cache FILE    keeps every reply, so that a change to one model or
+ *                                               instruction asks again only what that change affects
  */
 const { values: options } = parseArgs({
-  options: { only: { type: "string" }, search: { type: "boolean" }, raw: { type: "boolean" }, limit: { type: "string", default: "8" } },
+  options: { only: { type: "string" }, search: { type: "boolean" }, raw: { type: "boolean" }, cache: { type: "string" }, limit: { type: "string", default: "10" } },
 });
 
 const folder = fileURLToPath(new URL("./documents/", import.meta.url));
@@ -80,6 +83,18 @@ function judge(q: Question, outcome: Outcome) {
 }
 
 await prepare();
+/** The models run at temperature 0, so the same request gives the same reply. */
+const replies = new Map<string, Awaited<ReturnType<typeof ollama.chat>>>(
+  options.cache && existsSync(options.cache) ? readFileSync(options.cache, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [],
+);
+const ask: typeof ollama.chat = async (request) => {
+  const key = createHash("sha256").update(JSON.stringify(request)).digest("hex");
+  const answer = replies.get(key) ?? (await ollama.chat(request));
+  if (options.cache && !replies.has(key)) appendFileSync(options.cache, `${JSON.stringify([key, answer])}\n`);
+  replies.set(key, answer);
+  return answer;
+};
+
 const chosen = options.only?.split(",").map(Number);
 const results: { number: number; result: string; found: boolean | undefined }[] = [];
 for (const [i, q] of questions.entries()) {
@@ -93,7 +108,7 @@ for (const [i, q] of questions.entries()) {
   let said = "";
   if (!options.search) {
     const chat: typeof ollama.chat = async (request) => {
-      const answer = await ollama.chat(request);
+      const answer = await ask(request);
       if (options.raw) console.log(`   ${request.model}: ${answer.text.replace(/\s+/g, " ")}`);
       return answer;
     };

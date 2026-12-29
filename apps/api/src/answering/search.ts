@@ -32,7 +32,7 @@ export async function searchPassages(
   embed: Embed,
   userId: string,
   question: string,
-  { documentIds, limit = 8 }: { documentIds?: string[]; limit?: number } = {},
+  { documentIds, limit = 10 }: { documentIds?: string[]; limit?: number } = {},
 ): Promise<FoundPassage[]> {
   const [vector] = await embed([question]);
   const similarity = sql<number>`1 - (${passages.embedding} <=> ${JSON.stringify(vector)}::vector)`;

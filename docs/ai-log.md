@@ -78,3 +78,25 @@ answered "found: true" and still gave an empty list, which made the cause clear.
 
 **The fix.** The format allows two shapes: "found: true" with at least one
 statement, or "found: false" with none.
+
+## 2026-12-29: "a larger reviewer" was the wrong advice
+
+**What the AI wrote.** In both wrong answers of the evaluation, the reviewer had
+approved a real sentence about something else. Claude's advice in the README was
+to try a larger reviewer model.
+
+**What was wrong.** Two other models approved the same kind of mistake. One
+even claimed that the source gave the cost "for the operational readiness
+flight", when the row said "AOA sensor system test". The form was the problem: it
+asked for a reason and a yes or no, so a model could agree without ever naming
+what the source was about.
+
+**How it was caught.** By testing the reviewer alone, on 26 answers of which about
+half were wrong on purpose. That takes half a minute per answer instead of three, and
+shows what gets through.
+
+**The fix.** The reviewer now writes down what the statement is about, what the
+source is about and what the question asks for, before it decides. It also sees
+the text around each cited line. With the old model a wrong contact still got
+through, so the model changed as well, to Gemma 4. A third fault was not in the models at
+all: the PDF reader lost half of the column name "Cost on U.S. operators".

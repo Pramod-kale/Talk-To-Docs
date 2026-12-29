@@ -43,7 +43,16 @@ export function layoutBlocks(items: TextItem[], pageWidth: number, bodySize = co
     const end = multiCellRun(lines, i);
     if (end - i >= 2) {
       const region = lines.slice(i, end);
-      blocks.push(...(isProseColumns(region, pageWidth) ? proseColumns(region, bodySize) : [tableFrom(region)]));
+      if (isProseColumns(region, pageWidth)) blocks.push(...proseColumns(region, bodySize));
+      else {
+        const above = lines[i - 1];
+        const last = blocks.at(-1);
+        if (above && isSameRow(above, region[0]!) && last?.type === "paragraph" && last.text === above.cells[0]?.text) {
+          blocks.pop();
+          region.unshift(above);
+        }
+        blocks.push(tableFrom(region));
+      }
       i = end;
     } else {
       let stop = i + 1;
@@ -190,13 +199,20 @@ function columnOf(cell: Pick<Cell, "x0" | "x1">, columns: Column[]) {
   return best;
 }
 
+/**
+ * Lines this close can't be two rows. It happens when a cell with two lines is
+ * centred beside cells with one: "Cost on U.S." sits half a line above "Action"
+ * and "operators" half a line below it.
+ */
+const isSameRow = (a: Line, b: Line) => b.y - a.y < 0.7 * Math.min(a.size, b.size);
+
 /** Reads all of the text as one table. */
 export const tableBlock = (items: TextItem[]) => tableFrom(toLines(items));
 
 function tableFrom(region: Line[]): Block {
   const columns = findColumns(region);
   const rows: string[][] = [];
-  let previousY = -Infinity;
+  let previous: Line | undefined;
   const pitch = median(region.slice(1).map((l, i) => l.y - region[i]!.y));
   for (const line of region) {
     const row = columns.map(() => "");
@@ -206,11 +222,12 @@ function tableFrom(region: Line[]): Block {
     }
     const last = rows.at(-1);
     const wrapped =
-      last && line.cells.length < columns.length && !row[0] && line.y - previousY <= pitch * 1.05 &&
+      last && previous && line.cells.length < columns.length && !row[0] && line.y - previous.y <= pitch * 1.05 &&
       row.every((text, c) => !text || (last[c] && !/\d/.test(text)));
-    if (wrapped) row.forEach((text, c) => text && (last[c] += ` ${text}`));
-    else rows.push(row);
-    previousY = line.y;
+    if (last && (wrapped || (previous && isSameRow(previous, line)))) {
+      row.forEach((text, c) => text && (last[c] = `${last[c]} ${text}`.trim()));
+    } else rows.push(row);
+    previous = line;
   }
   const [only, ...others] = rows;
   if (only && others.length === 0) return { type: "paragraph", text: only.filter(Boolean).join(" ") };

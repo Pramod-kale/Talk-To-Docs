@@ -50,7 +50,7 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       SEARCH_MODEL: ${SEARCH_MODEL:-bge-m3}
       WRITER_MODEL: ${WRITER_MODEL:-qwen3.5:9b}
-      REVIEWER_MODEL: ${REVIEWER_MODEL:-llama3.1:8b}
+      REVIEWER_MODEL: ${REVIEWER_MODEL:-gemma4:e4b}
       READER_MODEL: ${READER_MODEL:-qwen3.5:9b}
     # Ollama runs on the computer itself, because Docker on a Mac can't use the GPU.
     extra_hosts: ["host.docker.internal:host-gateway"]

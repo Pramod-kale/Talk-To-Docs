@@ -35,7 +35,7 @@ If another program uses port 3000, change `APP_URL` in `.env`, for example to
 Each one is a setting in `.env`. Changing `SEARCH_MODEL` means uploading the
 documents again, and the new model has to give 1,024 numbers per text.
 
-To stop it, run `docker compose down`. Your data is kept. To erase the data as
+To stop it, run `./stop.sh`. Your data is kept, and Ollama stays open. To erase the data as
 well, run `docker compose down --volumes` and delete `.env`. The passwords in
 `.env` belong to that database, so remove both or neither.
 

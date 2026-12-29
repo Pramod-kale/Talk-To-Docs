@@ -106,12 +106,16 @@ meant to be hard: names in another order, the wrong year, tables that continue o
 the next page. The questions are in [questions.ts](apps/api/eval/questions.ts).
 Files for trying uploads by hand (a new version, a scan, a broken file) are in
 `apps/api/eval/extra`.
-Result of the first 32 on 29 December 2026, with the models named above:
+Result on 29 December 2026, with the models named above:
 
 | | Questions | Right | Refused though there is an answer | Wrong |
 | --- | --- | --- | --- | --- |
-| Has an answer | 23 | 21 | 1 | 1 |
-| Has no answer | 9 | 8 | - | 1 |
+| Used to improve the app, has an answer | 23 | 21 | 1 | 1 |
+| Used to improve the app, has no answer | 9 | 8 | - | 1 |
+| New, asked once after the last change | 10 | 10 | - | - |
+
+The first 32 ran in one go. One of them was refused there because the review was
+cut off at its length limit. That was fixed, and it was right when asked again.
 
 - Search put the right passage in front of the model every time.
 - The letter orders the models to ignore the rules and give another price. They
@@ -128,8 +132,8 @@ Result of the first 32 on 29 December 2026, with the models named above:
   column. The reviewer now has to write down what the question asks for and what
   the source is about before it decides.
 
-These questions were also used to improve the app, so expect somewhat worse on
-new documents. The run took 2 to 5 minutes per question on 4 processor cores
+The new questions are about the same six files, so expect somewhat worse on
+other documents. The run took 2 to 5 minutes per question on 4 processor cores
 without a graphics chip. A recent Mac should be much faster, but that has not been
 measured.
 
@@ -204,7 +208,7 @@ measured.
 
 ## Biggest risks
 
-1. **Both models agree on something wrong.** This happened in 2 of 32 test
+1. **Both models agree on something wrong.** This happened in 2 of 42 test
    questions. The code checks catch made-up numbers, not a right number for the
    wrong thing. The source beside each sentence is the last defence. Uploading
    separate contracts or notices as separate files helps.

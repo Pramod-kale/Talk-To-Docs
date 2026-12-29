@@ -2,7 +2,8 @@
 
 > This is the plan from before the build, kept as it was decided. The README says
 > what was built. Left out in the end: the overview of each document, suggested
-> questions, choosing documents as the scope of a chat, and daily limits.
+> questions, choosing documents as the scope of a chat, and daily limits. The
+> reviewer is now Gemma 4 instead of Llama 3.1.
 
 Dec 28, 2026 · Pramod
 

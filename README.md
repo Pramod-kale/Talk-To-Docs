@@ -1,10 +1,30 @@
-# Chat with your documents
+# Talk to Docs
 
-Upload your own documents, ask questions in plain language, and see where every
-answer came from.
+Upload your own documents, ask questions about them in plain language, and see
+where every answer came from.
 
 When the documents don't support an answer, the app says so and shows the closest
 sections instead. A wrong answer is worse than none.
+
+## What the brief asks, and where it is
+
+| What early users said | What the app does |
+| --- | --- |
+| "A wrong answer is worse than no answer, and I need to see where each answer came from." | A second model and checks in code review every answer before it is shown. Each sentence links to its source. If the models disagree, there is no answer. [More](#how-a-question-is-answered) |
+| "Nobody else should ever see them." | The database itself returns only the signed-in person's rows, and the models run on your own computer. [More](#how-each-persons-data-is-kept-separate) |
+| "I can't have answers coming from the old one." | A new version replaces the old one before it is even read. Earlier answers are marked as outdated. [More](#versions-and-deletion) |
+| "My files are long PDFs full of tables." | Tables are rebuilt in code, and each row keeps its column names. The original is shown beside the result. [More](#how-a-document-is-read) |
+| "Half my documents were written by other people." | Files are opened in a process without passwords, and text in them is never treated as an instruction. [More](#biggest-risks) |
+| "When I delete something, I expect it to be gone." | Deleting removes the file, all its versions and every answer that quoted it. [More](#versions-and-deletion) |
+
+| To hand in | Where |
+| --- | --- |
+| One command that starts everything | [Run it](#run-it) |
+| How it works | [How a document is read](#how-a-document-is-read), [How a question is answered](#how-a-question-is-answered) |
+| Decisions and trade-offs | [Decisions and trade-offs](#decisions-and-trade-offs) |
+| What was not built, and why | [Not built, and why](#not-built-and-why) |
+| Biggest risks | [Biggest risks](#biggest-risks) |
+| AI setup, and a place where the AI was wrong | [How AI was used](#how-ai-was-used) |
 
 ## Run it
 
@@ -234,9 +254,24 @@ measured.
 
 ## How AI was used
 
-Claude Code wrote most of the code. [CLAUDE.md](CLAUDE.md) has the rules it works
-by, and [docs/ai-log.md](docs/ai-log.md) lists where it was wrong and how that was
-caught.
+Claude Code wrote most of the code. It works by the rules in [CLAUDE.md](CLAUDE.md), and
+started from a [written plan](docs/first-draft.md).
+
+These choices came from me, not from the AI:
+
+- Only free models that run locally. The AI's first plan used paid services.
+- One model answers and a second one reviews. If they differ, the first rechecks once.
+  If they still differ, the user gets no answer and the closest sections.
+- The screens: the data store, how the sidebar works, where you land, and
+  replying to a part of an answer. I turned down two of the AI's designs first.
+
+**One place the AI was wrong.** Claude set a limit of 10 sign-in attempts per network
+address, and its test passed. In the running app all visitors looked like one address,
+so ten wrong passwords from one person would have locked everyone out. It came to
+light by running the whole app, signing in through a browser and reading the
+counters in the database. Attempts are now counted per account.
+
+[docs/ai-log.md](docs/ai-log.md) has this and seven more, with how each was caught.
 
 ## Known limits
 

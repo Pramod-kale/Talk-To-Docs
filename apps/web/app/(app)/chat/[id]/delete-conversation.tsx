@@ -1,5 +1,6 @@
 "use client";
 
+import { TrashIcon } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -19,12 +20,17 @@ export function DeleteConversation({ id }: { id: string }) {
     return (
       <>
         {state === "failed" && (
-          <p role="alert" className="self-center text-sm text-danger">
+          <p role="alert" className="self-center text-[0.8125rem] text-danger-ink">
             Could not delete it. Try again.
           </p>
         )}
-        <button onClick={() => setState("confirming")} className="button-plain">
-          Delete
+        <button
+          onClick={() => setState("confirming")}
+          aria-label="Delete this chat"
+          title="Delete this chat"
+          className="button-icon"
+        >
+          <TrashIcon />
         </button>
       </>
     );
@@ -32,7 +38,7 @@ export function DeleteConversation({ id }: { id: string }) {
   return (
     <>
       <button onClick={remove} className="button-danger" disabled={state === "busy"}>
-        {state === "busy" ? "Deleting…" : "Delete conversation"}
+        {state === "busy" ? "Deleting…" : "Delete chat"}
       </button>
       <button onClick={() => setState("idle")} className="button-plain" disabled={state === "busy"} autoFocus>
         Cancel

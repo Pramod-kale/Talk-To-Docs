@@ -1,11 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AutoRefresh } from "@/components/auto-refresh";
+import { ChevronIcon } from "@/components/icons";
+import { BarTitle, PageBar } from "@/components/shell";
 import { api } from "@/lib/api";
-import { countOf, type DocumentDetail, type DocumentVersion, isWaiting, type PageContents, pageWord, statusText } from "@/lib/documents";
+import {
+  countOf,
+  type DocumentDetail,
+  type DocumentVersion,
+  kindName,
+  type PageContents,
+  pageWord,
+  statusText,
+} from "@/lib/documents";
 import { DocumentActions } from "./actions";
 import { PageBlocks } from "./page-blocks";
-import { NewVersion, Versions } from "./versions";
+import { Versions } from "./versions";
 
 export const metadata: Metadata = { title: "Document" };
 
@@ -18,24 +27,33 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
 
   return (
     <>
-      <AutoRefresh active={isWaiting(doc)} />
-      <h1 className="text-2xl font-semibold break-words">{doc.name}</h1>
-      <p role="status" className={`mt-1 mb-4 ${doc.status === "failed" ? "text-danger" : "text-quiet"}`}>
-        {versions.length > 1 && `Version ${doc.version}. `}
-        {statusText(doc)}
-        {doc.error && `. ${doc.error}`}
-      </p>
-      <div className="space-y-3">
-        <DocumentActions
-          id={doc.id}
-          name={doc.name}
-          answerCount={answerCount}
-          canRetry={doc.status === "failed" || (doc.status === "ready" && doc.warningCount > 0)}
-        />
-        <NewVersion id={doc.id} />
+      <PageBar>
+        <Link href="/data-store" className="font-medium text-quiet hover:text-ink max-wide:ml-1">
+          Data store
+        </Link>
+        <span className="text-faint">
+          <ChevronIcon />
+        </span>
+        <BarTitle>{doc.name}</BarTitle>
+      </PageBar>
+      <div className="scroll-page">
+        <div className="mx-auto max-w-290">
+          <h1 className="page-title break-words">{doc.name}</h1>
+          <p role="status" className={`mt-1 mb-4 ${doc.status === "failed" ? "text-danger-ink" : "text-quiet"}`}>
+            {versions.length > 1 && `Version ${doc.version}. `}
+            {statusText(doc)}, {kindName[doc.kind]}
+            {doc.error && `. ${doc.error}`}
+          </p>
+          <DocumentActions
+            id={doc.id}
+            name={doc.name}
+            answerCount={answerCount}
+            canRetry={doc.status === "failed" || (doc.status === "ready" && doc.warningCount > 0)}
+          />
+          {versions.length > 1 && <Versions documentId={doc.id} versions={versions} shown={shown.number} />}
+          {shown.status === "ready" && <Contents id={doc.id} doc={shown} number={number} />}
+        </div>
       </div>
-      {versions.length > 1 && <Versions documentId={doc.id} versions={versions} shown={shown.number} />}
-      {shown.status === "ready" && <Contents id={doc.id} doc={shown} number={number} />}
     </>
   );
 }
@@ -47,16 +65,16 @@ async function Contents({ id, doc, number }: { id: string; doc: DocumentVersion;
   const link = (n: number) => `/documents/${id}?${version && `${version}&`}page=${n}`;
   return (
     <section aria-labelledby="contents-heading" className="mt-8">
-      <h2 id="contents-heading" className="text-lg font-medium">
+      <h2 id="contents-heading" className="section-title">
         What the app read{!doc.isCurrent && ` in version ${doc.number}`}
       </h2>
       {doc.isCurrent ? (
         <p className="mt-1 mb-4 text-quiet">
-          Answers are built from this text{doc.kind === "pdf" && ", so compare it with the original if a number matters"}
-          .
+          Answers are built from this text
+          {doc.kind === "pdf" && ", so compare it with the original if a number matters"}.
         </p>
       ) : (
-        <p className="mt-1 mb-4 text-danger">This version has been replaced, so answers don&apos;t use it.</p>
+        <p className="mt-1 mb-4 text-danger-ink">This version has been replaced, so answers don&apos;t use it.</p>
       )}
       {pagesWithWarnings.length > 0 && (
         <p className="mb-4">
@@ -64,7 +82,7 @@ async function Contents({ id, doc, number }: { id: string; doc: DocumentVersion;
           {pagesWithWarnings.slice(0, 20).map((n, i) => (
             <span key={n}>
               {i > 0 && ", "}
-              <Link href={link(n)} className="text-accent underline">
+              <Link href={link(n)} className="font-medium text-accent-ink underline">
                 {n}
               </Link>
             </span>
@@ -89,14 +107,14 @@ async function Contents({ id, doc, number }: { id: string; doc: DocumentVersion;
           tabIndex={0}
           role="region"
           aria-label={`Text read from ${word} ${number}`}
-          className="max-h-[75vh] overflow-auto rounded-lg border border-line bg-card p-4"
+          className="card max-h-[75vh] overflow-auto p-5 text-[0.9375rem] leading-relaxed"
         >
           {page.source === "image" && (
-            <p className="mb-3 text-sm text-quiet">
+            <p className="mb-3 rounded-lg bg-muted px-3 py-2 text-sm">
               This {word} is a scan. A model read it from the picture, so mistakes are possible.
             </p>
           )}
-          {page.warning && <p className="mb-3 text-danger">{page.warning}</p>}
+          {page.warning && <p className="mb-3 text-danger-ink">{page.warning}</p>}
           {page.blocks.length > 0 ? (
             <PageBlocks blocks={page.blocks} />
           ) : (
@@ -109,7 +127,7 @@ async function Contents({ id, doc, number }: { id: string; doc: DocumentVersion;
             key={number}
             src={`/api/documents/${id}/file?${version}#page=${number}`}
             title={`Original, page ${number}`}
-            className="hidden h-[75vh] w-full rounded-lg border border-line bg-card lg:block"
+            className="hidden h-[75vh] w-full rounded-xl border border-line bg-subtle lg:block"
           />
         )}
       </div>

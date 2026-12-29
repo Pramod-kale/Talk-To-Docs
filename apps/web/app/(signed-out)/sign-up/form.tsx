@@ -21,7 +21,7 @@ export function SignUpForm() {
       password: String(form.get("password")),
     });
     if (!error) {
-      window.location.assign("/library");
+      window.location.assign("/");
       return;
     }
     setBusy(false);

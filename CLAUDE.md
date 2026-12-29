@@ -38,6 +38,8 @@ retrieval-augmented generation (RAG). The plan is in `docs/first-draft.md`.
   the closest sections instead.
 - Ollama's default context is 4,096 tokens, so always set the context size.
 - Entering model connections in the app (address, token) comes after version one.
+- Colours come from the tokens in `apps/web/app/globals.css`, which hold the light and the
+  dark value together. Never write a colour in a component.
 - Interface text is plain and short. Status is always in words, never colour alone.
 
 ## Before saying something works

@@ -9,13 +9,13 @@ export function Field({ label, hint, ...input }: Props) {
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block font-medium">
+      <label htmlFor={id} className="mb-1.5 block font-medium">
         {label}
       </label>
       <input
         id={id}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className="min-h-11 w-full rounded-lg border border-line bg-card px-3"
+        className="control w-full rounded-lg border border-line-strong bg-field px-3 text-sm pointer-coarse:text-base"
         {...input}
       />
       {hint && (
@@ -29,7 +29,7 @@ export function Field({ label, hint, ...input }: Props) {
 
 export function FormError({ message }: { message: string }) {
   return (
-    <p role="alert" className={message ? "text-danger" : "sr-only"}>
+    <p role="alert" className={message ? "text-danger-ink" : "sr-only"}>
       {message}
     </p>
   );

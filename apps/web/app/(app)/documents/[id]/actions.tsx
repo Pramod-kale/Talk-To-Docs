@@ -2,8 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { OpenIcon } from "@/components/icons";
 import { FormError } from "@/components/field";
 import { countOf, errorFrom } from "@/lib/documents";
+import { NewVersion } from "./versions";
 
 interface Props {
   id: string;
@@ -29,19 +31,19 @@ export function DocumentActions({ id, name, answerCount, canRetry }: Props) {
 
   const remove = () =>
     request("DELETE", "", () => {
-      router.replace("/library");
+      router.replace("/data-store");
       router.refresh();
     });
 
   return (
     <div className="space-y-3">
       {confirming ? (
-        <section aria-label="Confirm deleting" className="rounded-lg border border-line bg-card p-4">
+        <section aria-label="Confirm deleting" className="card-danger">
           <p className="mb-3 break-words">
             Delete “{name}”? Every version of the file and everything taken from it are removed
             {answerCount > 0 && `, with ${countOf(answerCount, "answer")} that used it`}. It can&apos;t be undone.
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2">
             <button onClick={remove} className="button-danger" disabled={busy}>
               {busy ? "Deleting…" : "Delete document"}
             </button>
@@ -51,18 +53,27 @@ export function DocumentActions({ id, name, answerCount, canRetry }: Props) {
           </div>
         </section>
       ) : (
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-start gap-2">
           <a href={`/api/documents/${id}/file`} target="_blank" rel="noreferrer" className="button-plain">
+            <OpenIcon />
             Open original
           </a>
           {canRetry && (
-            <button onClick={() => request("POST", "/retry", () => router.refresh())} className="button-plain" disabled={busy}>
+            <button
+              onClick={() => request("POST", "/retry", () => router.refresh())}
+              className="button-plain"
+              disabled={busy}
+            >
               {busy ? "Starting…" : "Try again"}
             </button>
           )}
-          <button onClick={() => setConfirming(true)} className="button-plain">
+          <NewVersion id={id} />
+          <button onClick={() => setConfirming(true)} className="button-warn">
             Delete
           </button>
+          <p className="w-full text-[0.8125rem] text-quiet">
+            If you upload a new version, answers stop using the old one at once.
+          </p>
         </div>
       )}
       <FormError message={error} />

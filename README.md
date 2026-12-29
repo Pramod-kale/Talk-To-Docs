@@ -39,6 +39,18 @@ To stop it, run `./stop.sh`. Your data is kept, and Ollama stays open. To erase 
 well, run `docker compose down --volumes` and delete `.env`. The passwords in
 `.env` belong to that database, so remove both or neither.
 
+## Find your way around
+
+- **Data store** holds your documents. Drop files anywhere on the page. It is where you
+  start while it is empty. Chats open once the first document has been read.
+- **New chat** is where you start after that. A chat is saved with its first question,
+  so empty ones are never kept.
+- **Reply to a part.** Mark words in an answer, or press the arrow under a
+  sentence, and ask about just that part.
+- **The menu under your initials** has the models in use, the data store settings (delete all
+  chats, empty the data store), your profile, and the light or dark look.
+- The sidebar stays open, or folds to a narrow strip that opens under the mouse.
+
 ## Work on it
 
 You need Node 22 or later. Run `./start.sh` once so that `.env` and the database
@@ -94,7 +106,9 @@ The document page shows the result beside the original PDF.
    closest sections.
 
 A follow-up such as "and in 2025?" is first written out in full, and the page
-shows what was searched for. Questions wait in Postgres like files do, so closing
+shows what was searched for. If the user picked a part of an earlier answer, that part
+goes along, but only if it really is in an answer of this chat that is still up to
+date. Questions wait in Postgres like files do, so closing
 the page or restarting the app loses nothing.
 
 ## How good the answers are
@@ -146,7 +160,7 @@ measured.
 - Earlier answers stay, marked as based on an older version. They are not used to
   understand follow-ups. Going back to an old version is the user's choice.
 - Deleting a document deletes every version, the files, the passages, and the text
-  of every answer that quoted it. A database trigger does this, so no code path
+  of every answer that quoted it, also where a later question replied to it. A database trigger does this, so no code path
   can forget it. An answer that is being written at that moment is thrown away.
 - Backups are outside the app. If you make any, they keep deleted documents.
 

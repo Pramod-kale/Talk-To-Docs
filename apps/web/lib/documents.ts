@@ -31,9 +31,7 @@ export interface DocumentDetail {
 }
 
 export type Block =
-  | { type: "heading"; text: string }
-  | { type: "paragraph"; text: string }
-  | { type: "table"; rows: string[][] };
+  { type: "heading"; text: string } | { type: "paragraph"; text: string } | { type: "table"; rows: string[][] };
 
 export interface PageContents {
   page: { number: number; source: "text" | "image"; blocks: Block[]; warning: string | null };
@@ -68,6 +66,7 @@ export async function errorFrom(res: Response | undefined, fallback: string): Pr
 
 export const ACCEPTED_FILES = ".pdf,.docx,.txt,.md,.markdown";
 export const MAX_MB = 25;
+export const MAX_DOCUMENTS = 50;
 
 export interface UploadProblem {
   message: string;
@@ -87,3 +86,10 @@ export async function uploadFile(path: string, file: File): Promise<UploadProble
   const details = res?.status === 409 ? await res.clone().json() : {};
   return { ...details, message: await errorFrom(res, "The upload did not go through. Please try again.") };
 }
+
+/** Chats are open while there is at least one document that answers can come from. */
+export const canChat = (documents: DocumentSummary[]) => documents.some((d) => d.status === "ready");
+
+export const kindName: Record<DocumentSummary["kind"], string> = { pdf: "PDF", docx: "Word", text: "Text" };
+
+export const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });

@@ -1,61 +1,70 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { QuestionForm } from "@/components/question-form";
+import { redirect } from "next/navigation";
+import { FileTile } from "@/components/file-tile";
+import { QuestionEditor } from "@/components/question-editor";
+import { BarTitle, PageBar } from "@/components/shell";
 import { api } from "@/lib/api";
-import { type ConversationSummary, missingFrom } from "@/lib/conversations";
-import type { DocumentSummary } from "@/lib/documents";
+import { missingFrom } from "@/lib/conversations";
+import { canChat, countOf, type DocumentSummary, kindName, pageWord, statusText } from "@/lib/documents";
 
-export const metadata: Metadata = { title: "Chat" };
+export const metadata: Metadata = { title: "New chat" };
 
-const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+/** More cards than this would push the heading out of view. */
+const MAX_CARDS = 12;
 
-export default async function ChatPage() {
-  const [{ conversations }, { documents }] = await Promise.all([
-    api<{ conversations: ConversationSummary[] }>("/conversations"),
-    api<{ documents: DocumentSummary[] }>("/documents"),
-  ]);
-  const ready = documents.filter((d) => d.status === "ready").length;
+export default async function NewChatPage() {
+  const { documents } = await api<{ documents: DocumentSummary[] }>("/documents");
+  if (!canChat(documents)) redirect("/data-store");
+  const shown = documents.length > MAX_CARDS ? documents.slice(0, MAX_CARDS - 1) : documents;
   return (
     <>
-      <h1 className="mb-6 text-2xl font-semibold">Chat</h1>
-      {ready > 0 ? (
-        <>
-          <QuestionForm />
-          <p className="mt-3 text-sm text-quiet">
-            Answers come only from your {ready === 1 ? "document" : `${ready} documents`}, and show where each sentence
-            comes from.
+      <PageBar>
+        <BarTitle>New chat</BarTitle>
+      </PageBar>
+      <div className="scroll-page flex flex-col pb-6">
+        <div className="m-auto w-full max-w-215">
+          <h1 className="text-[1.75rem] leading-tight font-semibold tracking-[-0.032em] wide:text-[2.125rem]">
+            Ask your documents
+          </h1>
+          <p className="mt-2 text-[0.9375rem] text-quiet">
+            Answers come only from these, and show where each sentence comes from.
           </p>
-          <p className="mt-1 text-sm break-words text-danger">{missingFrom(documents)}</p>
-        </>
-      ) : (
-        <section className="rounded-lg border border-line bg-card p-4">
-          <p className="mb-3">
-            {documents.length === 0
-              ? "You need a document before you can ask anything."
-              : "None of your documents is ready yet."}
-          </p>
-          <Link href="/library" className="button-primary">
-            Go to the library
-          </Link>
-        </section>
-      )}
-      {conversations.length > 0 && (
-        <section aria-labelledby="earlier-heading" className="mt-10">
-          <h2 id="earlier-heading" className="mb-3 text-lg font-medium">
-            Earlier conversations
-          </h2>
-          <ul className="divide-y divide-line rounded-lg border border-line bg-card">
-            {conversations.map((c) => (
-              <li key={c.id}>
-                <Link href={`/chat/${c.id}`} className="block px-4 py-3 hover:bg-page">
-                  <span className="line-clamp-2 break-words">{c.title}</span>
-                  <span className="block text-sm text-quiet">{day.format(new Date(c.updatedAt))}</span>
+          <ul className="mt-6.5 grid gap-2.5 wide:grid-cols-[repeat(auto-fill,minmax(15.5rem,1fr))]">
+            {shown.map((doc) => (
+              <li key={doc.id}>
+                <Link
+                  href={`/documents/${doc.id}`}
+                  className="card flex min-h-16 items-center gap-3 p-3 transition-colors hover:border-line-strong hover:bg-subtle"
+                >
+                  <FileTile kind={doc.kind} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium" title={doc.name}>
+                      {doc.name}
+                    </span>
+                    <span className="block text-[0.8125rem] text-quiet">
+                      {doc.status === "ready" && doc.pageCount
+                        ? `${kindName[doc.kind]}, ${countOf(doc.pageCount, pageWord(doc))}`
+                        : statusText(doc)}
+                    </span>
+                  </span>
                 </Link>
               </li>
             ))}
+            {shown.length < documents.length && (
+              <li>
+                <Link
+                  href="/data-store"
+                  className="grid h-full min-h-16 place-items-center rounded-xl border border-dashed border-line-strong px-3 font-medium text-quiet hover:bg-subtle hover:text-ink"
+                >
+                  {documents.length - shown.length} more
+                </Link>
+              </li>
+            )}
           </ul>
-        </section>
-      )}
+        </div>
+      </div>
+      <QuestionEditor note={missingFrom(documents)} />
     </>
   );
 }

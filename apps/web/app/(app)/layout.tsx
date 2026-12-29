@@ -1,20 +1,28 @@
-import { NavLink } from "@/components/nav-link";
-import { SignOutButton } from "@/components/sign-out-button";
-import { getCurrentUser } from "@/lib/api";
+import { cookies } from "next/headers";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { Shell } from "@/components/shell";
+import { api, getCurrentUser } from "@/lib/api";
+import type { ConversationSummary } from "@/lib/conversations";
+import { canChat, type DocumentSummary, isWaiting } from "@/lib/documents";
+import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  await getCurrentUser();
+  const [user, { conversations }, { documents }, stored] = await Promise.all([
+    getCurrentUser(),
+    api<{ conversations: ConversationSummary[] }>("/conversations"),
+    api<{ documents: DocumentSummary[] }>("/documents"),
+    cookies(),
+  ]);
   return (
-    <>
-      <header className="border-b border-line bg-card">
-        <nav aria-label="Main" className="mx-auto flex max-w-4xl items-center gap-6 px-4 py-2">
-          <NavLink href="/chat">Chat</NavLink>
-          <NavLink href="/library">Library</NavLink>
-          <NavLink href="/account">Account</NavLink>
-          <SignOutButton />
-        </nav>
-      </header>
-      <main className="mx-auto max-w-4xl px-4 py-8">{children}</main>
-    </>
+    <Shell
+      user={user}
+      chats={conversations}
+      documentCount={documents.length}
+      chatsOpen={canChat(documents)}
+      startPinned={stored.get(SIDEBAR_COOKIE)?.value !== "collapsed"}
+    >
+      <AutoRefresh active={documents.some(isWaiting)} />
+      {children}
+    </Shell>
   );
 }

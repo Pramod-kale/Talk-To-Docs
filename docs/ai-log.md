@@ -100,3 +100,32 @@ source is about and what the question asks for, before it decides. It also sees
 the text around each cited line. With the old model a wrong contact still got
 through, so the model changed as well, to Gemma 4. A third fault was not in the models at
 all: the PDF reader lost half of the column name "Cost on U.S. operators".
+
+## 2026-12-29: a deleted document would have lived on in a reply
+
+**What the AI wrote.** A question can now reply to a part of an answer, and stores that
+part. Claude's trigger for deleted documents emptied the stored parts first and the
+answers second.
+
+**What was wrong.** A new question could copy a part from an answer between those two
+steps. The answer was then emptied, but the copy stayed, and "deleted means gone" was
+no longer true.
+
+**How it was caught.** By a test that asks a question while the deletion is running. It
+fails with the first order.
+
+**The fix.** The trigger empties the answers first, and then every part that was taken
+from them.
+
+## 2026-12-29: two looks that had to go
+
+**What the AI made.** For the new screens, Claude first drew white pages with thin lines
+and one yellow, then a set of bright paper colours, and began building the second one.
+
+**What was wrong.** The first was flat. The second looked like a kindergarten, not like a
+tool for documents.
+
+**How it was caught.** Pramod looked at them. No test can say this.
+
+**The fix.** Neutral greys, one blue and thin borders, in light and dark, shown as a
+clickable draft and approved before any more screens were built.

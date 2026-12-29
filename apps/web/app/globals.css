@@ -1,34 +1,117 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist/wght-italic.css";
+
+/* Neutral greys and one blue. The blue marks what can be pressed and what is a source.
+   Every colour has a light and a dark value; the theme on <html> decides which one counts. */
+:root {
+  color-scheme: light dark;
+}
+[data-theme="light"] {
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}
 
 @theme {
-  --color-page: #fafaf8;
-  --color-card: #ffffff;
-  --color-ink: #1c1c1a;
-  --color-quiet: #5f5e59;
-  --color-line: #dddcd6;
-  --color-accent: #1d5fbf;
-  --color-accent-dark: #174c99;
-  --color-danger: #b3261e;
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* From this width on, the sidebar stays beside the page. */
+  --breakpoint-wide: 51.25rem;
+
+  --color-desk: light-dark(#f1f1f4, #0a0a0c);
+  --color-side: light-dark(#17171b, #131316);
+  --color-side-on: light-dark(#27272d, #232329);
+  --color-side-line: light-dark(#303037, #28282e);
+  --color-side-ink: #fafafa;
+  --color-side-quiet: light-dark(#b4b4bd, #a9a9b3);
+  --color-side-faint: light-dark(#8c8c97, #858590);
+
+  --color-sheet: light-dark(#ffffff, #131316);
+  --color-field: light-dark(#ffffff, #19191d);
+  --color-subtle: light-dark(#fafafa, #18181c);
+  --color-muted: light-dark(#f1f1f4, #232329);
+  --color-line: light-dark(#e6e6ea, #28282e);
+  --color-line-strong: light-dark(#d3d3d9, #3a3a42);
+  --color-ink: light-dark(#18181b, #f4f4f5);
+  --color-quiet: light-dark(#5d5d67, #a9a9b3);
+  --color-faint: light-dark(#6f6f79, #8a8a95);
+
+  --color-accent: light-dark(#1f5eea, #2f6bf0);
+  --color-accent-hover: light-dark(#184dc7, #245ad4);
+  --color-accent-ink: light-dark(#1a50cf, #8db2ff);
+  --color-pick: light-dark(#e8effe, #1c2c52);
+
+  --color-danger: light-dark(#cf2c2c, #cf3535);
+  --color-danger-ink: light-dark(#b42323, #ff9a94);
+  --color-danger-soft: light-dark(#fef4f3, #2a1617);
+  --color-danger-line: light-dark(#f3cfcc, #552a2b);
+  --color-ok: light-dark(#1c9a5b, #36c07c);
+  --color-busy: light-dark(#d98a00, #eba62f);
+  --color-pdf: light-dark(#cf3a34, #f4827b);
+
+  --shadow-control: 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-field: 0 1px 2px rgb(0 0 0 / 0.05), 0 8px 24px -12px rgb(0 0 0 / 0.14);
+  --shadow-over: 0 1px 2px rgb(0 0 0 / 0.08), 0 16px 40px -12px rgb(0 0 0 / 0.35);
 }
 
 @layer base {
   body {
-    @apply bg-page text-ink antialiased;
+    @apply bg-desk text-sm text-ink antialiased;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+  ::selection {
+    @apply bg-pick text-ink;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-accent;
   }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
+/* Taller on a touch screen, where a finger needs the room. */
+@utility control {
+  @apply h-9 pointer-coarse:h-11;
+}
 @utility button {
-  @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-4 font-medium disabled:cursor-not-allowed disabled:opacity-60;
+  @apply control inline-flex shrink-0 items-center justify-center gap-2 rounded-lg px-3.5 font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-55;
 }
 @utility button-primary {
-  @apply button bg-accent text-white hover:bg-accent-dark;
+  @apply button bg-accent text-white shadow-control hover:bg-accent-hover;
 }
 @utility button-danger {
-  @apply button bg-danger text-white hover:opacity-90;
+  @apply button bg-danger text-white hover:brightness-90;
 }
 @utility button-plain {
-  @apply button border border-line bg-card hover:bg-page;
+  @apply button border border-line-strong bg-sheet shadow-control hover:bg-muted;
+}
+/* Leads to something that can't be undone. */
+@utility button-warn {
+  @apply button-plain text-danger-ink;
+}
+@utility button-icon {
+  @apply grid size-8 shrink-0 place-items-center rounded-lg text-quiet transition-colors hover:bg-muted hover:text-ink pointer-coarse:size-10;
+}
+@utility card {
+  @apply rounded-xl border border-line bg-sheet;
+}
+/* Asks before deleting. */
+@utility card-danger {
+  @apply rounded-xl border border-danger-line bg-danger-soft px-4.5 py-4;
+}
+/* The page's own scrolling area, inside the sheet. */
+@utility scroll-page {
+  @apply min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-10 wide:px-6 wide:pt-7 xl:px-8;
+}
+@utility page-title {
+  @apply text-2xl leading-tight font-semibold tracking-[-0.022em];
+}
+@utility section-title {
+  @apply text-[0.9375rem] font-semibold;
 }

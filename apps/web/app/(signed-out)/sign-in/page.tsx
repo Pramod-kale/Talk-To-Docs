@@ -7,11 +7,11 @@ export const metadata: Metadata = { title: "Sign in" };
 export default function SignInPage() {
   return (
     <>
-      <h1 className="mb-6 text-2xl font-semibold">Sign in</h1>
+      <h1 className="page-title mb-5">Sign in</h1>
       <SignInForm />
       <p className="mt-6 text-quiet">
         New here?{" "}
-        <Link href="/sign-up" className="text-accent underline">
+        <Link href="/sign-up" className="font-medium text-accent-ink hover:underline">
           Create an account
         </Link>
       </p>

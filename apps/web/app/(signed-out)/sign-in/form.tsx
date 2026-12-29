@@ -19,7 +19,7 @@ export function SignInForm() {
     });
     if (!error) {
       // A full page load, so nothing from an earlier session stays in memory.
-      window.location.assign("/library");
+      window.location.assign("/");
       return;
     }
     setBusy(false);

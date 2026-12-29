@@ -13,6 +13,11 @@ const config: NextConfig = {
   // The browser only ever talks to one address, so session cookies stay
   // same-site and the API needs no cross-origin rules.
   rewrites: async () => [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }],
+  // Addresses from before the pages were renamed.
+  redirects: async () => [
+    { source: "/library", destination: "/data-store", permanent: false },
+    { source: "/account", destination: "/settings/profile", permanent: false },
+  ],
   headers: async () => [
     {
       source: "/:path*",

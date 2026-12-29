@@ -24,7 +24,7 @@ export function PageBlocks({ blocks }: { blocks: Block[] }) {
               {block.rows.map((row, r) => (
                 <tr key={r}>
                   {row.map((cell, c) => (
-                    <td key={c} className="max-w-80 min-w-12 border border-line px-2 py-1 align-top">
+                    <td key={c} className="max-w-80 min-w-12 border border-line px-2.5 py-1.5 align-top">
                       {cell}
                     </td>
                   ))}

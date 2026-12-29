@@ -26,15 +26,15 @@ export function DeleteAccount() {
   }
 
   return (
-    <section aria-labelledby="delete-heading" className="max-w-md border-t border-line pt-6">
-      <h2 id="delete-heading" className="text-lg font-medium">
+    <section aria-labelledby="delete-heading" className="card p-5">
+      <h2 id="delete-heading" className="section-title">
         Delete account
       </h2>
-      <p className="mt-2 mb-4 text-quiet">
+      <p className="mt-0.5 mb-3.5 text-quiet">
         This removes your account and every document in it. It can&apos;t be undone.
       </p>
       {open ? (
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="max-w-md space-y-4">
           <Field
             label="Enter your password to confirm"
             name="password"
@@ -44,7 +44,7 @@ export function DeleteAccount() {
             required
           />
           <FormError message={error} />
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-2">
             <button className="button-danger" disabled={busy}>
               {busy ? "Deleting…" : "Delete account and documents"}
             </button>
@@ -54,7 +54,7 @@ export function DeleteAccount() {
           </div>
         </form>
       ) : (
-        <button className="button-plain" onClick={() => setOpen(true)}>
+        <button className="button-warn" onClick={() => setOpen(true)}>
           Delete account
         </button>
       )}

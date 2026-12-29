@@ -1,6 +1,7 @@
-import { and, desc, eq, inArray, isNotNull, lt, notExists } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt } from "drizzle-orm";
 import { answerQuestion, type Models, type Outcome } from "../answering/answer.js";
 import { completeQuestion } from "../answering/follow-up.js";
+import { isPartOfAnswer, notOutdated } from "../answering/reply.js";
 import { type Embed, searchPassages } from "../answering/search.js";
 import type { Claim, UserDatabase } from "../db/client.js";
 import { citations, conversations, documentVersions, questions } from "../db/schema.js";
@@ -15,8 +16,8 @@ const EARLIER = 3;
 export async function answerClaimed(db: UserDatabase, models: Models & { embed: Embed }, claim: Claim): Promise<void> {
   const stopRenewing = keepLease((leaseUntil) => update(db, claim, { leaseUntil }));
   try {
-    const { question, earlier } = await load(db, claim);
-    const full = await completeQuestion(models, earlier, question);
+    const { question, replyTo, earlier } = await load(db, claim);
+    const full = await completeQuestion(models, earlier, question, replyTo);
     if (full !== question) {
       // The rewritten question can hold words from earlier answers. If one of
       // those was cleared in the meantime, this fails and is tried again.
@@ -27,7 +28,12 @@ export async function answerClaimed(db: UserDatabase, models: Models & { embed: 
           .where(and(inArray(questions.id, earlier.map((e) => e.id)), eq(questions.status, "answered")))
           .for("share");
         if (kept.length < earlier.length) throw new Error("An earlier answer was removed while it was being used");
-        await tx.update(questions).set({ searchedFor: full }).where(stillOurs(claim));
+        const saved = await tx
+          .update(questions)
+          .set({ searchedFor: full })
+          .where(and(stillOurs(claim), replyTo ? eq(questions.replyTo, replyTo) : undefined))
+          .returning({ id: questions.id });
+        if (replyTo && saved.length === 0) throw new Error("The part of the answer was removed while it was being used");
       });
     }
     const passages = await searchPassages(db, models.embed, claim.userId, full);
@@ -85,19 +91,16 @@ function load(db: UserDatabase, claim: Claim) {
           eq(questions.status, "answered"),
           isNotNull(questions.statements),
           // An answer from a replaced version would bring old facts back in.
-          notExists(
-            tx
-              .select({ id: citations.id })
-              .from(citations)
-              .innerJoin(documentVersions, eq(documentVersions.id, citations.versionId))
-              .where(and(eq(citations.questionId, questions.id), eq(documentVersions.isCurrent, false))),
-          ),
+          notOutdated(tx),
         ),
       )
       .orderBy(desc(questions.createdAt))
       .limit(EARLIER);
+    // The same goes for a part of one, if the document was replaced after the user picked it.
+    const usable = row.replyTo && (await isPartOfAnswer(tx, row.conversationId, row.replyTo));
     return {
       question: row.text,
+      replyTo: usable ? row.replyTo! : undefined,
       earlier: earlier.reverse().map((e) => ({ id: e.id, question: e.question, answer: e.statements!.join(" ") })),
     };
   });

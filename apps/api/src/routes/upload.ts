@@ -85,7 +85,7 @@ export async function addDocument(db: UserDatabase, userId: string, upload: Uplo
   return refusingDuplicates(db, userId, file.sha256, async (tx) => {
     const existing = await tx.select({ id: documents.id, name: documents.name }).from(documents);
     if (existing.length >= MAX_DOCUMENTS) {
-      throw new UserError(409, `Your library is full (${MAX_DOCUMENTS} documents). Delete one to make room.`);
+      throw new UserError(409, `Your data store is full (${MAX_DOCUMENTS} documents). Delete one to make room.`);
     }
     const name = nameOf(file.fileName);
     const plain = withoutVersionMarks(name);
@@ -165,7 +165,7 @@ async function refusingDuplicates<T>(
       .from(documentVersions)
       .innerJoin(documents, eq(documents.id, documentVersions.documentId))
       .where(and(eq(documentVersions.sha256, sha256), eq(documentVersions.isCurrent, true)));
-    if (same) throw new UserError(409, `This file is already in your library as "${same.name}".`, { documentId: same.id });
+    if (same) throw new UserError(409, `This file is already in your data store as "${same.name}".`, { documentId: same.id });
   };
   try {
     return await db.asUser(userId, async (tx) => {

@@ -6,7 +6,7 @@ import { ModelUnavailableError } from "../src/models/ollama.js";
 import { answerClaimed } from "../src/worker/answer-claimed.js";
 import { LEASE_SECONDS } from "../src/worker/lease.js";
 import { readVersion } from "../src/worker/read-version.js";
-import { fakeEmbed, signUp, startApp } from "./helpers.js";
+import { client, fakeEmbed, signUp, startApp } from "./helpers.js";
 
 const { app, db, close } = startApp();
 const admin = new pg.Pool({ connectionString: inject("urls").admin });
@@ -236,6 +236,123 @@ describe("a new version", () => {
   });
 });
 
+describe("replying to a part of an answer", () => {
+  const replyTo = "Notice is  ninety\ndays";
+  const reply = (id: string, body: object, user = ana) =>
+    user.agent.post(`/api/conversations/${id}/questions`).send({ question: "Is that long?", ...body });
+  const answered = async () => {
+    const id = await ask(ana, "What is the notice period?");
+    await answerNext();
+    return id;
+  };
+
+  test("shows the part above the question, and gives it to the model as material", async () => {
+    const id = await answered();
+    expect((await reply(id, { replyTo })).status).toBe(201);
+    const using = models({ rewrite: "Is a notice period of ninety days long?" });
+    await answerNext(using);
+    expect(using.prompts[0]).toContain("The part of an answer that the user picked: Notice is ninety days");
+    expect((await conversation(ana, id)).questions[1]).toMatchObject({
+      replyTo: "Notice is ninety days",
+      searchedFor: "Is a notice period of ninety days long?",
+    });
+  });
+
+  test("is refused for words that are in no answer of this conversation", async () => {
+    const id = await answered();
+    const other = await ask(ana, "Anything else?");
+    expect((await reply(id, { replyTo: "Notice is ten days" })).status).toBe(409);
+    expect((await reply(other, { replyTo })).status).toBe(409);
+    expect((await reply(id, { replyTo: "a".repeat(1001) })).status).toBe(400);
+    await answerNext();
+  });
+
+  test("goes away when the document of that answer is deleted", async () => {
+    const id = await answered();
+    await reply(id, { replyTo });
+    await ana.agent.delete(`/api/documents/${documentId}`);
+    expect((await conversation(ana, id)).questions).toMatchObject([{ status: "removed" }, { replyTo: null }]);
+    const { rows } = await admin.query("select from questions where user_id = $1 and reply_to is not null", [ana.id]);
+    expect(rows).toHaveLength(0);
+    await answerNext();
+  });
+
+  test("saved at the moment of deleting is cleared too", async () => {
+    const id = await answered();
+    const { rows: [first] } = await admin.query("select id from questions where conversation_id = $1", [id]);
+    // Holds the same lock as a reply that is just being saved.
+    const saving = await admin.connect();
+    await saving.query("begin");
+    await saving.query("select from questions where id = $1 for share", [first.id]);
+    await saving.query(
+      "insert into questions (conversation_id, user_id, text, reply_to) values ($1, $2, 'Is that long?', 'ninety days')",
+      [id, ana.id],
+    );
+    const deleting = ana.agent.delete(`/api/documents/${documentId}`).then((res) => res.status);
+    await expect
+      .poll(async () => (await admin.query("select from pg_stat_activity where wait_event_type = 'Lock'")).rowCount)
+      .toBeGreaterThan(0);
+    await saving.query("commit");
+    saving.release();
+    expect(await deleting).toBe(204);
+    expect((await conversation(ana, id)).questions[1].replyTo).toBeNull();
+    await answerNext();
+  });
+
+  test("is not used once the document has been replaced", async () => {
+    const id = await answered();
+    await reply(id, { replyTo });
+    await ana.agent
+      .post(`/api/documents/${documentId}/versions`)
+      .attach("file", Buffer.from("The notice period for the lease is sixty days."), "Lease v2.txt");
+    await readAll();
+    const using = models();
+    await answerNext(using);
+    expect(using.prompts.join("\n")).not.toContain("ninety days");
+    expect((await reply(id, { replyTo })).status).toBe(409);
+  });
+});
+
+test("bold and italic are kept beside the text, and the models get only the text", async () => {
+  const marks = [{ start: 12, end: 18, style: "bold" }];
+  const post = (body: object) => ana.agent.post("/api/conversations").send({ question: "What is the notice period?", ...body });
+  const id = (await post({ marks })).body.conversation.id;
+  const odd = (await post({ marks: [{ start: 1, end: 2, style: "<script>" }] })).body.conversation.id;
+  const using = models();
+  await answerNext(using);
+  await answerNext(using);
+  expect((await conversation(ana, id)).questions[0]).toMatchObject({ text: "What is the notice period?", marks });
+  expect((await conversation(ana, odd)).questions[0].marks).toBeNull();
+  expect(using.prompts[0]).toContain("Question: What is the notice period?");
+});
+
+test("deleting all chats or emptying the data store touches only the user's own", async () => {
+  const ben = await signUp(app, "ben");
+  await addText(ben, "Policy", "Holiday requests need manager approval.");
+  const bens = await ask(ben, "holiday requests manager approval");
+  await answerNext();
+  const anas = await ask(ana, "What is the notice period?");
+  await answerNext();
+
+  expect((await ana.agent.delete("/api/documents")).status).toBe(204);
+  expect((await ana.agent.get("/api/documents")).body.documents).toEqual([]);
+  expect((await conversation(ana, anas)).questions[0]).toMatchObject({ status: "removed", statements: null, citations: [] });
+  expect((await ana.agent.delete("/api/conversations")).status).toBe(204);
+  expect((await ana.agent.get("/api/conversations")).body.conversations).toEqual([]);
+  for (const table of ["documents", "version_files", "pages", "passages", "conversations", "questions", "citations"]) {
+    const { rows } = await admin.query(`select from ${table} where user_id = $1`, [ana.id]);
+    expect(rows, table).toHaveLength(0);
+  }
+
+  expect((await ben.agent.get("/api/documents")).body.documents).toHaveLength(1);
+  expect((await conversation(ben, bens)).questions[0].status).toBe("answered");
+});
+
+test("the settings page gets the names of the models, but only after signing in", async () => {
+  expect((await ana.agent.get("/api/models")).body).toEqual({ writer: "writer", reviewer: "reviewer", reader: "reader" });
+  expect((await client(app).get("/api/models")).status).toBe(401);
+});
+
 test("another person can't read, continue, retry or delete a conversation", async () => {
   const ben = await signUp(app, "ben");
   await addText(ben, "Mine", "Something else entirely.");
@@ -245,6 +362,7 @@ test("another person can't read, continue, retry or delete a conversation", asyn
   for (const attempt of [
     ben.agent.get(url),
     ben.agent.post(`${url}/questions`).send({ question: "And?" }),
+    ben.agent.post(`${url}/questions`).send({ question: "And?", replyTo: "Notice" }),
     ben.agent.post(`${url}/questions/${questions[0].id}/retry`),
     ben.agent.delete(url),
   ]) {

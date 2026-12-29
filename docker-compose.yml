@@ -33,6 +33,10 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?run ./start.sh}
       DATABASE_URL: postgres://app_user:${APP_USER_PASSWORD}@db:5432/app
       AUTH_DATABASE_URL: postgres://app_auth:${APP_AUTH_PASSWORD}@db:5432/app
+      # Only for showing their names in the settings.
+      WRITER_MODEL: ${WRITER_MODEL:-qwen3.5:9b}
+      REVIEWER_MODEL: ${REVIEWER_MODEL:-gemma4:e4b}
+      READER_MODEL: ${READER_MODEL:-qwen3.5:9b}
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

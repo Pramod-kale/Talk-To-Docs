@@ -284,6 +284,12 @@ export const questionStatus = [
 ] as const;
 export type QuestionStatus = (typeof questionStatus)[number];
 
+export interface Mark {
+  start: number;
+  end: number;
+  style: "bold" | "italic";
+}
+
 /** A question and what came of it. */
 export const questions = pgTable(
   "questions",
@@ -292,6 +298,10 @@ export const questions = pgTable(
     conversationId: uuid("conversation_id").notNull(),
     userId: ownerId(),
     text: text("text").notNull(),
+    /** Which parts of the text are bold or italic. Only for showing it: the models get the plain text. */
+    marks: jsonb("marks").$type<Mark[]>(),
+    /** The part of an earlier answer that the user replies to. It goes away with that answer. */
+    replyTo: text("reply_to"),
     /** A follow-up written out in full, if that was needed to search for it. */
     searchedFor: text("searched_for"),
     status: text("status", { enum: questionStatus }).notNull().default("queued"),

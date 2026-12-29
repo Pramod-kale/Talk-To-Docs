@@ -15,7 +15,7 @@ export function startApp() {
   const db = createUserDatabase(urls.user);
   const auth = createAuth(authDb, { APP_URL, BETTER_AUTH_SECRET: "test-secret-that-is-long-enough-123" });
   return {
-    app: createApp({ auth, db }),
+    app: createApp({ auth, db, models: { writer: "writer", reviewer: "reviewer", reader: "reader" } }),
     db,
     close: () => Promise.all([db.close(), authDb.$client.end()]),
   };

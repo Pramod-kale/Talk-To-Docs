@@ -66,6 +66,12 @@ export function documentRoutes(db: UserDatabase) {
     res.json({ documents: rows });
   });
 
+  /** Empties the data store of this user. Without an owner filter, because the database adds it. */
+  router.delete("/", async (_req, res) => {
+    await db.asUser(res.locals.userId, (tx) => tx.delete(documents));
+    res.status(204).end();
+  });
+
   router.post("/", receiveFile, async (req, res) => {
     const document = await addDocument(db, res.locals.userId, req.file!, req.query.separate === "true");
     res.status(201).json({ document });

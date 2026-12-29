@@ -1,16 +1,46 @@
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
+import { isPartOfAnswer } from "../answering/reply.js";
 import type { UserDatabase, UserTransaction } from "../db/client.js";
 import { citations, conversations, documents, documentVersions, questions } from "../db/schema.js";
 import { NotFoundError, UserError } from "../errors.js";
 import { idFrom } from "./ids.js";
 
 const MAX_QUESTION = 1000;
+const MAX_REPLY = 1000;
 /** Questions one person can have waiting, because everyone shares the same models. */
 const MAX_WAITING = 3;
 
 const waiting = ["queued", "searching", "writing", "reviewing", "rechecking"] as const;
+
+const marksSchema = z
+  .array(
+    z.object({
+      start: z.number().int().min(0),
+      end: z.number().int().max(MAX_QUESTION),
+      style: z.enum(["bold", "italic"]),
+    }),
+  )
+  .max(200);
+
+/** How the question looks. A mark that makes no sense is no reason to refuse a question. */
+function marksFrom(body: unknown) {
+  const marks = z.object({ marks: marksSchema }).safeParse(body).data?.marks.filter((m) => m.start < m.end);
+  return marks?.length ? marks : null;
+}
+
+/** The part of an answer that the user replies to, which has to be in this conversation. */
+async function replyFrom(tx: UserTransaction, conversationId: string, body: unknown) {
+  const { replyTo } = z.object({ replyTo: z.string().max(5000).nullish() }).safeParse(body).data ?? {};
+  const part = replyTo?.replace(/\s+/g, " ").trim();
+  if (!part) return null;
+  if (part.length > MAX_REPLY) throw new UserError(400, `Pick a shorter part, under ${MAX_REPLY} characters.`);
+  if (!(await isPartOfAnswer(tx, conversationId, part))) {
+    throw new UserError(409, "That part of the answer can't be used any more. Remove it, or pick another.");
+  }
+  return part;
+}
 
 function questionFrom(body: unknown) {
   const text = z.object({ question: z.string().trim() }).safeParse(body).data?.question.toWellFormed().replaceAll("\0", "");
@@ -52,10 +82,16 @@ export function conversationRoutes(db: UserDatabase) {
     const conversation = await db.asUser(userId, async (tx) => {
       await checkCanAsk(tx);
       const [created] = await tx.insert(conversations).values({ userId, title: text }).returning({ id: conversations.id });
-      await tx.insert(questions).values({ conversationId: created!.id, userId, text });
+      await tx.insert(questions).values({ conversationId: created!.id, userId, text, marks: marksFrom(req.body) });
       return created!;
     });
     res.status(201).json({ conversation });
+  });
+
+  /** Deletes every conversation of this user. Without an owner filter, because the database adds it. */
+  router.delete("/", async (_req, res) => {
+    await db.asUser(res.locals.userId, (tx) => tx.delete(conversations));
+    res.status(204).end();
   });
 
   router.get("/:id", async (req, res) => {
@@ -70,6 +106,8 @@ export function conversationRoutes(db: UserDatabase) {
         .select({
           id: questions.id,
           text: questions.text,
+          marks: questions.marks,
+          replyTo: questions.replyTo,
           searchedFor: questions.searchedFor,
           status: questions.status,
           statements: questions.statements,
@@ -121,9 +159,10 @@ export function conversationRoutes(db: UserDatabase) {
         .returning({ id: conversations.id });
       if (!conversation) throw new NotFoundError();
       await checkCanAsk(tx);
+      const replyTo = await replyFrom(tx, id, req.body);
       const [created] = await tx
         .insert(questions)
-        .values({ conversationId: id, userId, text })
+        .values({ conversationId: id, userId, text, marks: marksFrom(req.body), replyTo })
         .returning({ id: questions.id });
       return created!;
     });

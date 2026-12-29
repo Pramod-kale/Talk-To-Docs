@@ -60,7 +60,7 @@ describe("refused with a reason", () => {
     expect((await upload(ben, data, "same.pdf")).status).toBe(201);
   });
 
-  test("more documents than the library holds", async () => {
+  test("more documents than the data store holds", async () => {
     const cy = await signUp(app, "cy");
     for (let i = 0; i < MAX_DOCUMENTS; i++) await addDocument(db, cy.id, `Document ${i}`);
     const res = await upload(cy, onePage("one too many"), "more.pdf");

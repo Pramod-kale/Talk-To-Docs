@@ -14,7 +14,14 @@ declare global {
   }
 }
 
-export function createApp({ auth, db }: { auth: Auth; db: UserDatabase }) {
+interface Parts {
+  auth: Auth;
+  db: UserDatabase;
+  /** The names of the models, for the settings page. */
+  models: { writer: string; reviewer: string; reader: string };
+}
+
+export function createApp({ auth, db, models }: Parts) {
   const app = express();
   app.disable("x-powered-by");
 
@@ -41,6 +48,10 @@ export function createApp({ auth, db }: { auth: Auth; db: UserDatabase }) {
   app.use("/api", requireUser, express.json());
   app.use("/api/documents", documentRoutes(db));
   app.use("/api/conversations", conversationRoutes(db));
+
+  app.get("/api/models", (_req, res) => {
+    res.json(models);
+  });
 
   app.use((_req, _res, next) => next(new NotFoundError()));
 

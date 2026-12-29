@@ -104,6 +104,8 @@ notice in newspaper columns, and tables of layoffs, background checks, health
 budgets and office spending) and one letter written to trick the models. They are
 meant to be hard: names in another order, the wrong year, tables that continue on
 the next page. The questions are in [questions.ts](apps/api/eval/questions.ts).
+Files for trying uploads by hand (a new version, a scan, a broken file) are in
+`apps/api/eval/extra`.
 Result on 29 December 2026, with the models named above:
 
 | | Questions | Right | Refused though there is an answer | Wrong |

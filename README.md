@@ -11,7 +11,7 @@ sections instead. A wrong answer is worse than none.
 You need:
 
 - [Docker](https://www.docker.com/products/docker-desktop/), running.
-- [Ollama](https://ollama.com/download), running. It is free and runs the models on
+- [Ollama](https://ollama.com/download) 0.30.0 or later, running. It is free and runs the models on
   your own computer, so no document leaves it and there is no API key to set up.
 - About 13 GB of disk space for the models, and preferably 24 GB of memory. With
   16 GB it works, but swaps the two big models in and out, which is slower.

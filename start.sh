@@ -44,6 +44,17 @@ if [ "$ollama_url" = "http://host.docker.internal:11434" ]; then
     echo "Ollama is not running. Open it, then run ./start.sh again." >&2
     exit 1
   fi
+  # qwen3.5 names this version in its own settings; an older Ollama refuses to download it.
+  needed=0.30.0
+  version=$(ollama --version 2>/dev/null | sed -nE 's/^ollama version is ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+  if [[ "$(setting WRITER_MODEL) $(setting READER_MODEL)" == *qwen3.5* ]] && [ -n "$version" ] &&
+    awk -v have="$version" -v need="$needed" 'BEGIN { split(have, h, "."); split(need, n, ".")
+      for (i = 1; i <= 3; i++) if (h[i] + 0 != n[i] + 0) exit !(h[i] + 0 < n[i] + 0)
+      exit 1 }'; then
+    echo "Ollama $version is too old for this app's models, which need $needed or later." >&2
+    echo "Update it from https://ollama.com/download, open it, then run ./start.sh again." >&2
+    exit 1
+  fi
   missing=()
   for name in SEARCH_MODEL WRITER_MODEL REVIEWER_MODEL READER_MODEL; do
     model=$(setting "$name")

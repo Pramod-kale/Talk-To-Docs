@@ -20,11 +20,11 @@ You need:
 ./start.sh
 ```
 
-Then open http://localhost:3000. The first run creates `.env` with new random
+Then open http://localhost:3210. The first run creates `.env` with new random
 secrets, downloads the models that are missing, and builds the app.
 
-If another program uses port 3000, change `APP_URL` in `.env`, for example to
-`http://localhost:3001`, and run `./start.sh` again.
+If another program uses port 3210, change `APP_URL` in `.env`, for example to
+`http://localhost:3211`, and run `./start.sh` again.
 
 | Model | Job | Download |
 | --- | --- | --- |

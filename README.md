@@ -23,6 +23,9 @@ You need:
 Then open http://localhost:3000. The first run creates `.env` with new random
 secrets, downloads the models that are missing, and builds the app.
 
+If another program uses port 3000, change `APP_URL` in `.env`, for example to
+`http://localhost:3001`, and run `./start.sh` again.
+
 | Model | Job | Download |
 | --- | --- | --- |
 | `bge-m3` | finds passages by meaning | 1.2 GB |

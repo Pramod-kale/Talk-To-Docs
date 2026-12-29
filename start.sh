@@ -59,6 +59,10 @@ if [ "$ollama_url" = "http://host.docker.internal:11434" ]; then
   fi
 fi
 
+# The port follows from the address, so only APP_URL has to change.
+port=$(setting APP_URL | sed -nE 's#^http://(localhost|127\.0\.0\.1):([0-9]+).*#\2#p')
+export WEB_PORT="${port:-3000}"
+
 docker compose up --build --detach --wait
 
 if ! docker compose exec -T worker node -e \
